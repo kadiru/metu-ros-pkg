@@ -708,6 +708,9 @@ function motionArrow(plot, x, y, angle, length, tip) {
 function drawRosterDial(plot, yaw, vx, vy, omega, maxSpeed, maxTurn) {
   const center = 24;
   const rim = 20;
+  const heading = -yaw;
+  const headingX = center + rim * Math.cos(heading);
+  const headingY = center + rim * Math.sin(heading);
   plot.lineWidth = 1;
   plot.strokeStyle = "#526575";
   plot.beginPath();
@@ -719,19 +722,16 @@ function drawRosterDial(plot, yaw, vx, vy, omega, maxSpeed, maxTurn) {
   plot.stroke();
 
   if (Number.isFinite(yaw)) {
-    const heading = -yaw;
-    const endX = center + rim * Math.cos(heading);
-    const endY = center + rim * Math.sin(heading);
     plot.lineWidth = 1.25;
     plot.strokeStyle = "#f0f5fa";
     plot.setLineDash([.1, 2.6]);
     plot.beginPath();
     plot.moveTo(center, center);
-    plot.lineTo(endX, endY);
+    plot.lineTo(headingX, headingY);
     plot.stroke();
     plot.setLineDash([]);
     plot.beginPath();
-    motionArrow(plot, endX, endY, heading, 0, 3.8);
+    motionArrow(plot, headingX, headingY, heading, 0, 3.8);
     plot.stroke();
   }
 
@@ -746,19 +746,15 @@ function drawRosterDial(plot, yaw, vx, vy, omega, maxSpeed, maxTurn) {
     plot.stroke();
   }
 
-  if (Math.abs(omega) >= .05) {
+  if (Number.isFinite(yaw) && Math.abs(omega) >= .05) {
     const sign = -Math.sign(omega); // Field +Y points up on the screen.
-    const radius = 16.5;
-    const start = -Math.PI / 2;
     const sweep = Math.max(.22, 1.65 * Math.PI * Math.min(1, Math.abs(omega) / maxTurn));
-    const end = start + sign * sweep;
-    const tip = Math.min(3.6, radius * sweep * .7);
+    const tip = Math.min(3.6, rim * sweep * .7);
     plot.lineWidth = 1.65;
     plot.strokeStyle = "#e7b5fb";
     plot.beginPath();
-    plot.arc(center, center, radius, start, end, sign < 0);
-    motionArrow(plot, center + radius * Math.cos(end), center + radius * Math.sin(end),
-      end + sign * Math.PI / 2, 0, tip);
+    plot.arc(center, center, rim, heading - sign * sweep, heading, sign < 0);
+    motionArrow(plot, headingX, headingY, heading + sign * Math.PI / 2, 0, tip);
     plot.stroke();
   }
 }

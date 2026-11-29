@@ -638,13 +638,13 @@ function rosterMotion(robot) {
   const dial = document.createElement("canvas");
   const size = 48;
   const pixels = window.devicePixelRatio || 1;
-  dial.width = dial.height = Math.round(52 * pixels);
+  dial.width = dial.height = Math.round(78 * pixels);
   dial.setAttribute("aria-hidden", "true");
   const plot = dial.getContext("2d");
   plot.setTransform(dial.width / size, 0, 0, dial.height / size, 0, 0);
   plot.lineCap = "round";
   plot.lineJoin = "round";
-  display.append(readings, dial);
+  display.append(dial, readings);
 
   let lastFrame;
   return {
@@ -719,7 +719,7 @@ function drawRosterDial(plot, yaw, vx, vy, omega, maxSpeed, maxTurn) {
 
   const speed = Math.hypot(vx, vy);
   if (speed >= .005) {
-    // Give low-speed motion room on the compact dial. The readout shows the exact speed.
+    // Give low-speed motion room on the dial. The readout shows the exact speed.
     const travelLength = 14 * Math.sqrt(Math.min(1, speed / maxSpeed));
     plot.lineWidth = 2.1;
     plot.strokeStyle = "#a6e0bf";
@@ -763,14 +763,14 @@ function makeRosterColumn(team, robot) {
   const head = document.createElement("div");
   head.className = "roster-head";
   const motion = rosterMotion(robot);
-  head.append(element, motion.display);
   const role = document.createElement("strong");
   role.className = "roster-role";
   const task = document.createElement("p");
   task.className = "roster-task";
   const detail = document.createElement("p");
   detail.className = "roster-detail";
-  column.append(head, role, task, detail);
+  head.append(element, role, task);
+  column.append(head, detail, motion.display);
   element.addEventListener("click", () => {
     if (overlayEnabled.has(robot)) overlayEnabled.delete(robot);
     else overlayEnabled.add(robot);
@@ -800,14 +800,11 @@ function initializeTeams() {
     const plan = byId(`${team}-plan`);
     plan.append(byId("team-plan-template").content.cloneNode(true));
     plan.querySelector(".lineup-team").textContent = label;
-    const detailToggle = plan.querySelector(".lineup-detail-toggle");
-    const lineupToggle = plan.querySelector(".lineup-toggle");
     const scroll = plan.querySelector(".roster-scroll");
     const roster = plan.querySelector(".roster");
     const overlay = plan.querySelector(".team-overlay");
     scroll.id = `${team}-lineup`;
-    scroll.setAttribute("aria-label", `${label} robot IDs, roles, behaviors, and explanations`);
-    lineupToggle.setAttribute("aria-controls", scroll.id);
+    scroll.setAttribute("aria-label", `${label} robot lineup`);
     overlay.setAttribute("aria-label", `Toggle ${label} overlays`);
     overlay.title = `Toggle ${label} overlays`;
     teamPlans[team] = {
@@ -816,18 +813,34 @@ function initializeTeams() {
       step: plan.querySelector('[data-plan="step"]'),
       reason: plan.querySelector(".plan-reason"),
       side: plan.querySelector(".goal-side"),
-      lineupToggle, roster, overlay,
+      plan, roster, overlay,
     };
-    lineupToggle.addEventListener("click", () => {
-      scroll.hidden = !scroll.hidden;
-      lineupToggle.setAttribute("aria-expanded", String(!scroll.hidden));
-      lineupToggle.textContent = scroll.hidden ? "Show lineup" : "Hide lineup";
-    });
-    detailToggle.addEventListener("click", () => {
-      const expanded = plan.toggleAttribute("data-details");
-      detailToggle.setAttribute("aria-pressed", String(expanded));
-      detailToggle.textContent = expanded ? "Hide explanations" : "Show explanations";
-    });
+    for (const toggle of plan.querySelectorAll("[data-lineup-option]")) {
+      const option = toggle.dataset.lineupOption;
+      const attribute = `data-${option}`;
+      const preference = `hoca.lineup.${team}.${option}`;
+      const setVisibility = (enabled) => {
+        plan.toggleAttribute(attribute, enabled);
+        toggle.setAttribute("aria-pressed", String(enabled));
+      };
+      toggle.setAttribute("aria-label", `${label} ${option}`);
+      toggle.setAttribute("aria-controls", scroll.id);
+      try {
+        setVisibility(sessionStorage.getItem(preference) === "true");
+      } catch {
+        // The controls also work when browser storage is disabled.
+      }
+      toggle.addEventListener("click", () => {
+        const enabled = !plan.hasAttribute(attribute);
+        setVisibility(enabled);
+        try {
+          sessionStorage.setItem(preference, String(enabled));
+        } catch {
+          // Keep the current view if the preference cannot be stored.
+        }
+        render();
+      });
+    }
     overlay.addEventListener("click", () => {
       const roster = keys.flatMap(([color], robot) => color === team ? [robot] : []);
       const all = roster.every((robot) => overlayEnabled.has(robot));
@@ -860,8 +873,7 @@ function initializeTeams() {
       render();
     }));
   });
-  for (const { lineupToggle, roster } of Object.values(teamPlans)) {
-    lineupToggle.disabled = !roster.childElementCount;
+  for (const { roster } of Object.values(teamPlans)) {
     roster.style.setProperty("--players", roster.childElementCount);
   }
 }
@@ -937,7 +949,7 @@ function updateLineup(frame) {
     const audit = frame.allocation?.[robot];
     const explanation = explain(frame, raw, audit, keys[robot][0]);
     const description = audit?.decision || roleTasks[raw] || explanation;
-    motion.show(frame);
+    if (teamPlans[keys[robot][0]].plan.hasAttribute("data-gauges")) motion.show(frame);
     if (role.textContent !== current) role.textContent = current;
     if (task.textContent !== behavior) task.textContent = behavior;
     if (detail.textContent !== description) detail.textContent = description;

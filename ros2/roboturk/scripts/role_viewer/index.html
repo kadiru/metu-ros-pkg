@@ -252,14 +252,11 @@
           <header class="lineup-header">
             <h3 class="lineup-team"></h3>
             <span class="goal-side"></span>
-            <details class="toolbar-menu lineup-menu">
-              <summary>Lineup</summary>
-              <div class="toolbar-popover lineup-options">
-                <button type="button" class="team-overlay" aria-pressed="false" disabled>Robot overlays</button>
-                <button type="button" class="lineup-detail-toggle" aria-pressed="false">Show explanations</button>
-                <button type="button" class="lineup-toggle" aria-expanded="true" disabled>Hide lineup</button>
-              </div>
-            </details>
+            <div class="lineup-options" role="group" aria-label="Lineup display">
+              <button type="button" data-lineup-option="details" aria-pressed="false">Details</button>
+              <button type="button" data-lineup-option="gauges" aria-pressed="false">Gauges</button>
+              <button type="button" class="team-overlay" aria-pressed="false" disabled>Overlays</button>
+            </div>
           </header>
           <dl class="plan-summary">
             <div><dt>Mode</dt><dd data-plan="mode">—</dd></div>

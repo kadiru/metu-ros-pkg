@@ -29,6 +29,8 @@ function createTimelineControls(match, currentFrame, currentRobot, timeText) {
     const candidate = byId("candidate-timeline");
     const run = byId("timeline-run");
     const remainder = byId("timeline-remainder");
+    const draftReplay = byId("draft-replay");
+    const draft = Boolean(timeline.draft_state);
     const promote = byId("timeline-promote");
     const use = byId("timeline-use");
     const picker = byId("trial-picker");
@@ -43,7 +45,8 @@ function createTimelineControls(match, currentFrame, currentRobot, timeText) {
     candidate.title = timeline.title;
     document.getElementById("events-title").textContent = onBranch ? "Branch events" : "Match events";
     for (const trial of match.alternate_trials ?? []) {
-      const duration = trial.run_mode === "remainder" ? " · Full match" : " · Preview";
+      const duration = trial.draft_state === "editing" ? " · Draft"
+        : trial.run_mode === "remainder" ? " · Full match" : " · Preview";
       picker.add(new Option(trial.title + duration, trial.variant));
     }
     picker.value = variant;
@@ -80,10 +83,12 @@ function createTimelineControls(match, currentFrame, currentRobot, timeText) {
       byId("main-title").textContent = latest.promoted ? "Original match" : "Main match";
       run.textContent = latest.status === "ready" ? "Run again" : "Run Webots trial";
       run.disabled = ["running", "switching"].includes(latest.status);
-      run.hidden = Boolean(latest.promoted);
-      remainder.hidden = Boolean(latest.promoted);
+      run.hidden = Boolean(latest.promoted) || draft;
+      remainder.hidden = Boolean(latest.promoted) || draft;
       remainder.disabled = run.disabled;
-      const canUse = onBranch && latest.resumable && latest.build && !latest.build.working_copy_sha256
+      draftReplay.disabled = run.disabled;
+      byId("draft-discard").disabled = run.disabled;
+      const canUse = !draft && onBranch && latest.resumable && latest.build && !latest.build.working_copy_sha256
         && !(match.alternate_trials ?? []).some(trial => trial.promoted);
       promote.hidden = !canUse || Boolean(timeline.selected_controller);
       use.hidden = !canUse || match.locked_game;
@@ -113,7 +118,12 @@ function createTimelineControls(match, currentFrame, currentRobot, timeText) {
     }
 
     async function startTrial(full) {
-      run.disabled = remainder.disabled = true;
+      run.disabled = remainder.disabled = draftReplay.disabled = true;
+      if (draft) {
+        byId("draft-publish").hidden = true;
+        byId("draft-discard").disabled = true;
+        byId("draft-feedback").textContent = "Starting Webots…";
+      }
       try {
         const response = await fetch(endpoint, {
           method: "POST", headers: { "Content-Type": "application/json" },
@@ -121,17 +131,58 @@ function createTimelineControls(match, currentFrame, currentRobot, timeText) {
         });
         const value = await response.json();
         if (!response.ok) throw new Error(value.error);
+        if (draft) byId("draft-feedback").textContent = "Replaying the draft to the end of the match…";
         if (onBranch) {
           renderStatus(value);
           setTimeout(checkTrial, 750);
         } else show(true, timeline.fork_tick);
       } catch (error) {
         trialStatus(error.message || "Could not start the Webots trial.", true);
-        run.disabled = remainder.disabled = false;
+        run.disabled = remainder.disabled = draftReplay.disabled = false;
+        if (draft) {
+          byId("draft-discard").disabled = false;
+          byId("draft-feedback").textContent = error.message;
+          byId("draft-publish").hidden = !match.draft_details?.can_save;
+        }
       }
     }
     run.addEventListener("click", () => startTrial(false));
     remainder.addEventListener("click", () => startTrial(true));
+    if (draft && onBranch) {
+      draftReplay.addEventListener("click", () => startTrial(true));
+      const save = byId("draft-save");
+      const discard = byId("draft-discard");
+      async function concludeDraft(action) {
+        draftReplay.disabled = save.disabled = discard.disabled = true;
+        const feedback = byId("draft-feedback");
+        feedback.textContent = action === "save-version" ? "Saving the tested controller…" : "Discarding draft…";
+        try {
+          const response = await fetch(endpoint, { method: "POST", headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({ action, name: byId("draft-name").value }) });
+          const result = await response.json();
+          if (!response.ok) throw new Error(result.error);
+          if (action === "save-version") show(true, currentFrame());
+          else show(false, timeline.fork_tick, "");
+        } catch (error) {
+          feedback.textContent = error.message;
+          draftReplay.disabled = save.disabled = discard.disabled = false;
+        }
+      }
+      byId("draft-publish").addEventListener("submit", (event) => {
+        event.preventDefault();
+        concludeDraft("save-version");
+      });
+      discard.addEventListener("click", () => concludeDraft("discard-draft"));
+      byId("draft-copy").addEventListener("click", async () => {
+        const feedback = byId("draft-feedback");
+        try {
+          await navigator.clipboard.writeText(timeline.worktree);
+          feedback.textContent = "Draft workspace path copied.";
+        } catch {
+          feedback.textContent = timeline.worktree;
+        }
+      });
+    }
     async function continueMatch(action) {
       use.disabled = promote.disabled = run.disabled = true;
       trialStatus(action === "continue" ? "Merging the tested commit and handing off Webots…"

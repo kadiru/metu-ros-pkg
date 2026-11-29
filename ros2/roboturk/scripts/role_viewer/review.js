@@ -128,6 +128,7 @@ function linkedPassSteps(marker, frames, keys, events, robotName, roleName) {
 
 function createMatchReview({
   frames, keys, positions, events, robotName, roleName, robotTask, timeText, seek, render, selectedRobot, openClip,
+  coachEvents,
 }) {
   const el = (id) => document.getElementById(id);
   const actions = el("review-actions");
@@ -358,6 +359,14 @@ function createMatchReview({
       }
       panel.append(item);
     }
+    if (coachEvents) {
+      const coach = document.createElement("button");
+      coach.type = "button";
+      coach.className = "event-coach";
+      coach.textContent = "Coach this moment";
+      coach.addEventListener("click", () => exportMoment(true, groups.get(index).find(row => row.team)?.team, index));
+      panel.append(coach);
+    }
     return panel;
   }
 
@@ -567,14 +576,14 @@ function createMatchReview({
     seek(anchor);
     trigger.focus();
   });
-  function exportMoment(requestChange, targetTeam) {
-    const note = notes.get(tick);
+  function exportMoment(requestChange, targetTeam, anchor = tick) {
+    const note = notes.get(anchor);
     openClip({
-      tick,
-      time_s: frames[tick].t,
+      tick: anchor,
+      time_s: frames[anchor].t,
       team: targetTeam || (note ? note.team : team.value || null),
       robot: note?.robot ?? selectedRobot(),
-      markers: markers.filter((marker) => marker.tick === tick),
+      markers: markers.filter((marker) => marker.tick === anchor),
       ...(note?.play && { coaching_play: note.play }),
     }, note?.text ?? "", requestChange);
   }

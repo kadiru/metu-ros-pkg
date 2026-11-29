@@ -78,6 +78,21 @@ h3 { margin-bottom: 5px; font-size: 12px; font-weight: 650; color: var(--muted);
 .recorded-versions dd { margin: 0; overflow-wrap: anywhere; }
 .change-fields { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 7px; }
 .change-fields label { display: grid; align-content: start; gap: 4px; color: var(--muted); font-size: 11px; }
+.change-fields .coach-anchor, .change-fields > label, #load-coach-example { grid-column: 1 / -1; }
+.coach-anchor { display: flex; align-items: baseline; justify-content: space-between; }
+.coach-anchor h3 { color: var(--text); }
+#load-coach-example { justify-self: start; }
+.coach-draft { display: grid; gap: 7px; margin: 0 11px 9px; padding: 9px; border: 1px solid var(--line); border-radius: 8px; background: #131e28; font-size: 12px; }
+.coach-draft h3 { color: var(--text); margin: 0; }
+.coach-draft ul { display: grid; gap: 4px; margin: 0; padding-left: 17px; overflow-wrap: anywhere; }
+.coach-draft summary { width: fit-content; cursor: pointer; }
+.coach-draft label { display: grid; gap: 4px; min-width: 0; color: var(--muted); }
+.coach-draft input { min-width: 0; width: 100%; padding: 6px; color: var(--text); background: var(--panel2); border: 1px solid var(--line); border-radius: 5px; font: inherit; }
+.coach-draft form { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 6px; align-items: end; }
+.coach-draft button, .event-coach { min-height: 27px; padding: 4px 7px; font-size: 11px; }
+.event-coach { justify-self: start; }
+#draft-feedback { overflow-wrap: anywhere; }
+#draft-feedback:empty { display: none; }
 .change-fields label:last-child { grid-column: 1 / -1; }
 .change-fields input { min-width: 0; width: 100%; padding: 5px 6px; border: 1px solid #384b5c; border-radius: 6px; background: var(--panel2); color: var(--text); font: inherit; }
 .change-fields select, #trial-picker, .controller-fields select { width: 100%; min-width: 0; }

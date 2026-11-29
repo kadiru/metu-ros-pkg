@@ -15,6 +15,7 @@ from urllib.parse import parse_qs, urlsplit
 import numpy as np
 
 from controller_versions import MATCH_VERSIONS_FILE, match_releases
+from coach_drafts import RELAY_PARENT, RELAY_SOURCE, RELAY_TICK
 from decision_changes import validate_request
 from decision_timeline import TRIAL_SECONDS, DecisionTimelines, branch_replay, webots_path
 from match_remainder import match_totals
@@ -176,6 +177,15 @@ def recorded_versions(folder, active=None):
         if path.is_file():
             return json.loads(path.read_text())
     return active.controller_versions if active else {}
+
+
+def compare_remainder(folder, timelines, record):
+    trial, _ = read_recording(timelines.trial_folder(record))
+    main = None
+    if archive_ready(folder):
+        log, _ = read_recording(folder)
+        main = match_totals(log, record["fork_tick"])
+    return dict(main=main, branch=match_totals(trial))
 
 
 def page(match, template="index", script="viewer"):
@@ -357,19 +367,21 @@ class SessionRequest(ViewerRequest):
                     alternate_trials=alternatives, trial_variant=key.partition("?trial=")[2],
                     locked_game=bool(live_session and live_session.options["mode"] == "game"
                                      and live_session.process.poll() is None), **metadata)
+        if url.path == RELAY_SOURCE:
+            data["coach_example"] = dict(tick=RELAY_TICK, team="blue", parent=RELAY_PARENT)
         if record:
             data["decision_timeline"] = dict(
                 record, parent_end=data["frames"][-1]["t"], parent_last=len(data["frames"]) - 1,
                 preview_seconds=TRIAL_SECONDS,
             )
             if record["status"] == "finished" and record.get("run_mode") == "remainder":
-                branch_log, _ = read_recording(timelines.trial_folder(record))
-                main_stats = None
-                if archive_ready(folder):
-                    main_log, _ = read_recording(folder)
-                    main_stats = match_totals(main_log, record["fork_tick"])
-                data["branch_comparison"] = dict(main=main_stats, branch=match_totals(branch_log))
+                data["branch_comparison"] = compare_remainder(folder, timelines, record)
             if on_branch:
+                if record.get("draft_state") == "editing":
+                    try:
+                        data["draft_details"] = timelines.draft_details(record)
+                    except (OSError, ValueError) as error:
+                        data["draft_details"] = {"error": str(error)}
                 run_folder = timelines.trial_folder(record) if record["run"] else None
                 streaming = record["status"] == "continuing"
                 preview = run_folder / "preview" if run_folder and archive_ready(run_folder / "preview") else run_folder
@@ -417,11 +429,19 @@ class SessionRequest(ViewerRequest):
 
     def change_timeline(self, source, key, request):
         with self.sessions.launch_lock:
+            timelines = self.sessions.timelines
+            action = request.get("action") if isinstance(request, dict) else None
+            if action in ("save-version", "discard-draft"):
+                record = timelines.read(key)
+                comparison = None
+                if (action == "save-version" and record and record["status"] == "finished"
+                        and record.get("run_mode") == "remainder"):
+                    comparison = compare_remainder(self.recording_folder(source), timelines, record)
+                return timelines.finish_draft(key, action, request.get("name"), comparison)
             active = self.sessions.active
             live = active and active.process.poll() is None
             if live and active.url != source:
                 raise MatchRunning(active.url)
-            timelines = self.sessions.timelines
             if request in ({"action": "continue"}, {"action": "use-controller"}):
                 if request["action"] == "use-controller" and live and active.options["mode"] == "game":
                     raise ValueError("Live Game mode uses its fixed controllers. Compare this as a trial.")
@@ -499,6 +519,7 @@ class SessionRequest(ViewerRequest):
                 record, created = self.sessions.timelines.create(
                     source, request, log, separate=parse_qs(url.query).get("separate") == ["1"],
                     recorded=recorded_versions(folder, self.sessions.sessions.get(clip_source.get("match_id"))),
+                    draft=parse_qs(url.query).get("draft") == ["1"],
                 )
                 self.json_response(dict(record, created=created), 201 if created else 200)
                 return

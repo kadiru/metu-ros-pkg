@@ -14,11 +14,14 @@ flowchart TD
     Tests --> Release["Review results and record the release"]
 ```
 
-## Open a candidate
+## Coach a moment
 
-1. In a saved Hoca replay or while reviewing a live match, pause at the decision and select **Coach → Request change** in the event panel. Give it a title, team, desired outcome, and any acceptance criteria. Adjust the evidence interval to include the lead-up and outcome.
-2. Under **Base controller**, keep the recorded team's controller or choose an existing release. Give it a new name to start a new controller lineage. Select **Create candidate branch**. Hoca keeps the main timeline and gives the proposed change its own Git worktree. In match settings, **Copy candidate workspace** gives you its location. `docs/controller-changes/<request>/request.json` preserves the observed problem, desired decision, and evidence. `candidate.json` records the starting commit, recorded release, change plan, version, and results.
-3. In that workspace, trace the decision to the relevant layers. Fill in the affected behavior, interaction, and strategy entries and their dependencies before assigning a version. Keep the observed match, proposed behavior, and measured trial results distinct in the candidate record.
+1. Pause at an open-play frame and choose **Coach this moment** from the event or the **Coach** menu. Select Blue or Yellow and the recorded controller or an existing release. Describe what you observed, what you want to change, and how to judge the outcome. Adjust the evidence interval to include the lead-up and outcome.
+2. **Create draft** opens a separate timeline and a Git worktree for source edits. **Copy workspace** gives you its location. `docs/controller-changes/<request>/request.json` preserves the coaching request and evidence. `candidate.json` records the base commit, parent release, change plan, proposed version, and results. Edit the source and record the affected layers and dependencies in the change plan.
+3. **Replay draft** runs the remainder of the match in Webots. Switch between the two timeline rows to compare decisions and use **Compare match stats** for goals, passes, and shots after the fork. Hoca reconstructs the start from the recording and uses local restarts.
+4. Review the suggested name, version, summary, and changed files. **Save version** commits the tested changes and adds a new release to Hoca's controller library, with links to the source moment and the replay. The parent version and recorded match stay available. If the code changes after the run, replay it again before saving. **Discard draft** removes the draft from Hoca's trial picker while preserving the local worktree and replay.
+
+The B1 example is available at 0:03.68 in match `9cda44b067a3` with Blue's recorded controller selected. **Use B1 pass example** applies the Relay Outlet source change to the draft worktree. The resulting draft gives B1 a shielded turn and a pass back to B3 before B1 and B4 spread wide for a return pass.
 
 **Download request** lets you hand the same package to a coding agent or run the local command from the RoboTurk stack. Use `--base` with a commit or ref to start from another code baseline. The default is the current checkout's committed HEAD.
 
@@ -26,7 +29,7 @@ flowchart TD
 python scripts/decision_changes.py create /path/to/hoca-change.json
 ```
 
-## Watch the candidate in Hoca
+## Watch a short trial
 
 Select **Trials → Run Webots trial** once the candidate code is ready. Webots runs eight seconds using the candidate worktree and then waits in place. It starts from the recorded poses, velocities, score, and limits at an open-play decision frame. The branch shares the main match up to the fork and then shows the trial's own events. Select either row to use it with play, pause, the scrubber, and the previous and next markers. **Trials → Return to fork** selects the main match and seeks the exact source frame. The score shows the controller name and release for each team. While watching the candidate, Hoca uses its proposed version or the Git commit if no version has been assigned.
 
@@ -38,7 +41,7 @@ The remainder reconstructs poses, velocities, ball state, identifiable possessio
 
 **Trials → Continue with this controller** is also available for a paused eight-second preview. It resumes that Webots process as the match continuation and preserves the original timeline and Git checkout. A live Practice match hands off its simulator. Live Game mode keeps its fixed controllers.
 
-## Merge and continue
+## Continue from a short trial
 
 Commit the candidate controller changes and run a preview of that commit. **Merge & continue** fast-forwards the local main branch to the tested commit, or verifies that main already includes it. If main has diverged, merge the tested commit before selecting the action. Hoca archives and ends the original simulator if it is still live. The candidate resumes in the same Webots process from the end of the preview. Viewers following the original match move to the live branch. You can still select the original recording to review it.
 

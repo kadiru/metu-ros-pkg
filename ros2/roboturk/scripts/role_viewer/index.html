@@ -178,6 +178,22 @@
           <span id="event-position" class="label"></span>
           <button id="coach-toggle" class="toolbar-button" type="button" aria-expanded="false" aria-controls="coach-actions">Coach</button>
         </div>
+        <section id="coach-draft" class="coach-draft" aria-label="Coaching draft" hidden>
+          <div class="controller-tools"><h3 id="draft-title">Coaching draft</h3><span id="draft-moment" class="label"></span></div>
+          <p id="draft-parent" class="label"></p>
+          <ul id="draft-summary"></ul>
+          <details id="draft-files" hidden><summary>Changed files</summary><ul id="draft-file-list"></ul></details>
+          <div class="controller-tools">
+            <button id="draft-replay" class="primary" type="button">Replay draft</button>
+            <button id="draft-discard" type="button">Discard draft</button>
+            <button id="draft-copy" type="button">Copy workspace path</button>
+          </div>
+          <form id="draft-publish" hidden>
+            <label>Controller name<input id="draft-name" required maxlength="100" type="text"></label>
+            <button id="draft-save" class="primary" type="submit">Save version</button>
+          </form>
+          <p id="draft-feedback" class="label" role="status"></p>
+        </section>
         <div class="review-panel">
           <div class="review-controls">
             <input id="review-search" type="search" aria-label="Search events" placeholder="Search events">
@@ -205,7 +221,7 @@
             </div>
             <div>
               <button id="controller-toggle" type="button" aria-expanded="false" aria-controls="controller-panel">Controllers</button>
-              <button id="review-change" type="button" disabled>Request change</button>
+              <button id="review-change" type="button" disabled>Coach this moment</button>
             </div>
             <section id="controller-panel" class="controller-panel" aria-label="Controller library" hidden>
               <div class="controller-fields">
@@ -218,7 +234,7 @@
               </details>
               <div class="controller-tools">
                 <button id="try-controller" class="primary" type="button" disabled>Replay rest of match</button>
-                <button id="branch-current" type="button" disabled>New coached branch</button>
+                <button id="branch-current" type="button" disabled>New draft</button>
               </div>
               <p id="controller-status" class="label" role="status"></p>
             </section>
@@ -248,13 +264,14 @@
             <button id="clip-mark-end" type="button">Mark end</button><output id="clip-end">—</output>
           </div>
           <div id="change-fields" class="change-fields" hidden>
-            <label>Change title<input id="change-title" type="text" maxlength="100" placeholder="Choose a safer outlet under pressure"></label>
+            <div class="coach-anchor"><h3>Coach this moment</h3><span id="change-moment" class="label"></span></div>
             <label>Team<select id="change-team"><option value="blue">Blue</option><option value="yellow">Yellow</option></select></label>
             <div id="change-controller-fields" class="change-fields" hidden>
               <label>Base controller<select id="change-controller"><option value="">Current match controller</option></select></label>
-              <label>New controller name<input id="change-controller-name" type="text" maxlength="100" placeholder="Keep the controller name"></label>
               <p id="change-controller-dates" class="label" hidden></p>
             </div>
+            <button id="load-coach-example" type="button" hidden>Use B1 pass example</button>
+            <label>Change title<input id="change-title" type="text" maxlength="100" placeholder="Choose a safer outlet under pressure"></label>
             <label>What did you observe?<textarea id="change-observed" rows="2" maxlength="4000" placeholder="Describe what happened at this moment."></textarea></label>
             <label>How should we test it?<textarea id="change-acceptance" rows="2" maxlength="4000" placeholder="Compare clean receptions and possession against the same opponent."></textarea></label>
           </div>
@@ -262,7 +279,7 @@
           <textarea id="clip-note" rows="2" maxlength="4000" placeholder="B1 could secure the pass, then chip to B3."></textarea>
           <div class="clip-actions">
             <button id="clip-download" class="primary" type="button" disabled>Download JSON</button>
-            <button id="change-create" class="primary" type="button" hidden disabled>Create candidate branch</button>
+            <button id="change-create" class="primary" type="button" hidden disabled>Create draft</button>
             <p id="clip-status" role="status"></p>
           </div>
         </section>

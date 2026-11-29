@@ -27,6 +27,10 @@ const branchControllers = match.branch_controllers ?? [];
 const trialController = byId("trial-controller");
 const tryController = byId("try-controller");
 const requestChangeButton = byId("review-change");
+const coachExample = byId("load-coach-example");
+let draftId = null;
+let useCoachExample = false;
+const relayIntent = "B1 shields the ball while turning, passes back to B3, then B1 and B4 move wide for a return pass.";
 let openCoaching = new URLSearchParams(location.search).get("coach") === "1";
 const forecastToggle = byId("forecast-toggle");
 const forecastSummary = byId("forecast-summary");
@@ -150,6 +154,7 @@ const motionControls = createLimitControls(byId("motion-limits"), match.limit_ra
 const review = createMatchReview({
   frames, keys, positions, events, robotName, roleName, robotTask, timeText: replayTime, seek, render,
   selectedRobot: () => selected, openClip: openMomentClip,
+  coachEvents: Boolean(match.setup_url && !match.active_timeline),
 });
 const timelineControls = createTimelineControls(
   match, () => frameIndex, () => keys[selected] && robotName(selected), replayTime,
@@ -247,10 +252,12 @@ function openMomentClip(anchor, note, requestChange = false) {
     const coachingPlay = anchor.coaching_play;
     byId("change-title").value = coachingPlay?.objective?.slice(0, 100) || `Decision at ${replayTime(anchor.time_s)}`;
     byId("change-team").value = anchor.team || coachingPlay?.team || keys[anchor.robot]?.[0] || "blue";
+    byId("change-moment").textContent = replayTime(anchor.time_s, 2);
     byId("change-observed").value = (anchor.markers ?? []).map(marker => marker.label).filter(Boolean).join(" · ").slice(0, 4000);
     byId("change-acceptance").value = "";
     byId("change-controller-fields").hidden = changeCreate.hidden;
-    byId("change-controller-name").value = "";
+    draftId = crypto.randomUUID();
+    useCoachExample = false;
     changeController.value = "";
     updateChangeController();
   }
@@ -310,7 +317,8 @@ function decisionRequest(clip) {
     intent: clip.note,
     acceptance: byId("change-acceptance").value.trim(),
     ...(changeController.value && { controller_base: changeController.value }),
-    controller_name: byId("change-controller-name").value.trim(),
+    draft_id: draftId,
+    ...(useCoachExample && { example: "relay-outlet" }),
     evidence: clip,
   };
 }
@@ -356,6 +364,12 @@ function appendControllerReport(box, release) {
       bullet.textContent = item.description ?? item;
       list.append(bullet);
     }
+  }
+  if (report.comparison?.branch) {
+    const { main, branch } = report.comparison;
+    const stats = branch.teams[release.team];
+    line("h4", "Webots replay result");
+    line("p", `${main ? `Main ${main.score.join("–")} · ` : ""}Draft ${branch.score.join("–")} · ${teams[release.team].label} completed ${stats.completed}/${stats.passes} passes and took ${stats.shots} shots.`);
   }
   const links = line("div", "");
   links.className = "controller-tools";
@@ -455,11 +469,17 @@ async function startControllerTrial() {
 }
 
 function updateChangeController() {
+  const current = mainController(byId("change-team").value);
+  changeController.options[0].textContent = current ? `Current match · ${controllerName(current)}` : "Current match controller";
   const chosen = branchControllers.find(release => release.id === changeController.value)
-    ?? mainController(byId("change-team").value);
+    ?? current;
   const dates = byId("change-controller-dates");
   dates.hidden = !chosen;
   if (chosen) dates.textContent = controllerOption(chosen);
+  const example = match.coach_example;
+  coachExample.hidden = !(example && clipReview?.tick === example.tick &&
+    byId("change-team").value === example.team && chosen?.id === example.parent);
+  if (coachExample.hidden) useCoachExample = false;
 }
 
 function downloadClip() {
@@ -488,7 +508,7 @@ async function createDecisionBranch() {
   clipStatus.textContent = "Preparing the candidate workspace…";
   let message;
   try {
-    const response = await fetch(match.decision_timeline ? "/decision-changes?separate=1" : "/decision-changes", {
+    const response = await fetch("/decision-changes?draft=1", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify(request),
@@ -506,6 +526,43 @@ async function createDecisionBranch() {
     updateClipRange();
     if (message) clipStatus.textContent = message;
   }
+}
+
+function showCoachingDraft() {
+  const timeline = match.decision_timeline;
+  if (!match.active_timeline || !timeline?.draft_state) return;
+  const draft = byId("coach-draft");
+  const details = match.draft_details ?? {};
+  const editable = timeline.draft_state === "editing";
+  const color = teams[timeline.team].label;
+  const parent = branchControllers.find(release => release.id === timeline.controller.parent_id);
+  byId("draft-title").textContent = editable ? `${color} coaching draft`
+    : timeline.draft_state === "saved" ? `Saved ${controllerName(timeline.saved_release)}` : "Draft discarded";
+  byId("draft-moment").textContent = replayTime(timeline.fork_time, 2);
+  byId("draft-parent").textContent = parent ? `Based on ${controllerName(parent)}` : "";
+  if (editable && details.version) byId("draft-parent").textContent += ` · Suggested v${details.version}`;
+  const report = timeline.saved_release?.report ?? details;
+  const summary = report.changes?.length ? report.changes
+    : report.files?.length ? [`Modified ${report.files.length} runtime ${report.files.length === 1 ? "file" : "files"}.`] : [];
+  for (const [listId, entries] of [["draft-summary", summary], ["draft-file-list", report.files]]) {
+    const list = byId(listId);
+    list.hidden = !entries?.length;
+    for (const text of entries ?? []) {
+      const bullet = document.createElement("li");
+      bullet.textContent = text;
+      list.append(bullet);
+    }
+  }
+  byId("draft-files").hidden = !report.files?.length;
+  for (const id of ["draft-replay", "draft-discard", "draft-copy"]) byId(id).hidden = !editable;
+  byId("draft-replay").disabled = timeline.status === "running";
+  byId("draft-discard").disabled = timeline.status === "running";
+  byId("draft-publish").hidden = !editable || !details.can_save;
+  byId("draft-name").value = details.name ?? "";
+  if (editable) byId("draft-feedback").textContent = details.error ?? (
+    !details.files?.length ? "Apply the coaching change in the draft workspace, then replay it." : ""
+  );
+  draft.hidden = false;
 }
 
 function choose(robot) {
@@ -919,7 +976,8 @@ function updateControllerLabels(frame) {
     const label = byId(`${team}-controller`);
     const release = versions?.teams?.[team] ?? match.legacy_controllers?.[team];
     const commit = versions?.build?.commit.slice(0, 8);
-    const version = release?.version && versions ? `v${release.version}`
+    const editing = candidate && match.decision_timeline.draft_state === "editing" && match.decision_timeline.team === team;
+    const version = editing ? "Draft" : release?.version && versions ? `v${release.version}`
       : commit ?? "Unversioned";
     const detail = release ? `${release.name} · ${version}` : "Controller unrecorded";
     label.textContent = detail;
@@ -1336,6 +1394,15 @@ byId("clip-mark-end").addEventListener("click", () => {
 });
 clipDownload.addEventListener("click", downloadClip);
 changeCreate.addEventListener("click", createDecisionBranch);
+coachExample.addEventListener("click", () => {
+  byId("change-title").value = "Recycle B1's pass through B3";
+  byId("change-observed").value = "B1 passed toward B4. Y1 won possession while B3 was available behind the ball.";
+  byId("change-acceptance").value = "Check the backpass to B3 and compare post-fork passes, shots, and goals.";
+  clipNote.value = relayIntent;
+  useCoachExample = true;
+  updateClipRange();
+});
+clipNote.addEventListener("input", () => { if (clipNote.value.trim() !== relayIntent) useCoachExample = false; });
 for (const release of branchControllers) {
   changeController.add(new Option(controllerOption(release), release.id));
   trialController.add(new Option(controllerOption(release), release.id));
@@ -1350,6 +1417,7 @@ if (match.setup_url || match.controller_versions || match.legacy_controllers) {
   showMainHistory();
 }
 showBranchComparison();
+showCoachingDraft();
 
 function showControllerPanel(visible) {
   const panel = byId("controller-panel");

@@ -15,6 +15,8 @@ from threading import Lock, Thread
 import time
 from uuid import uuid4
 
+from coach_drafts import (RELAY_PARENT, RELAY_SOURCE, RELAY_TICK, RUNTIME_PATHS, apply_relay_example,
+                          changed_runtime, commit_release, describe_draft)
 from controller_versions import load_catalog, match_releases, source_build
 from decision_changes import STACK, checkout, create_candidate, git, validate_request
 from match_remainder import remainder_periods
@@ -22,7 +24,6 @@ from roboturk.five_roles import CFG
 
 
 TRIAL_SECONDS = 8
-RUNTIME_PATHS = ("scripts", "src", "policies")
 
 
 def fork_input(log, samples, tick, config):
@@ -200,7 +201,8 @@ class DecisionTimelines:
     def save_controller(self, record):
         build = record.get("build")
         identity = record.get("controller")
-        if not identity or not build or build.get("working_copy_sha256") or record.get("selected_controller"):
+        if (not identity or not build or build.get("working_copy_sha256") or record.get("selected_controller")
+                or record.get("draft_state")):
             return
         team = record["controller_versions"]["teams"][record["team"]]
         commit = build["commit"]
@@ -242,6 +244,11 @@ class DecisionTimelines:
             updated_at=git(self.stack, "show", "-s", "--format=%cI", commit),
             report=report,
         )
+        self.store_release(version)
+
+    def store_release(self, version):
+        commit = version["commit"]
+        report = version["report"]
         root = self.root / "controllers"
         root.mkdir(parents=True, exist_ok=True)
         name = re.sub(r"[^a-z0-9]+", "-", version["name"].lower()).strip("-")[:64] or "controller"
@@ -262,7 +269,7 @@ class DecisionTimelines:
             f"{report['trigger']}\n\n{report['description']}\n\n"
             + (f"## Observed\n\n{observed}\n\n" if observed else "") +
             f"## Changes\n\n{changes}\n\n## Dependencies\n\n{dependencies}\n\n"
-            f"[Original moment]({report['source_url']}) · [Webots trial]({replay_url})\n"
+            f"[Original moment]({report['source_url']}) · [Webots trial]({report['replay_url']})\n"
         )
         draft.replace(note)
 
@@ -276,8 +283,8 @@ class DecisionTimelines:
         variants = [path.parent.name for path in sorted(root.glob("alternatives/*/timeline.json"))]
         keys = [("", source)] + [(variant, f"{source}?trial={variant}") for variant in variants]
         return [dict(variant=variant, title=record["title"], promoted=bool(record.get("promoted")),
-                     run_mode=record.get("run_mode"))
-                for variant, key in keys if (record := self.read(key))]
+                     run_mode=record.get("run_mode"), draft_state=record.get("draft_state"))
+                for variant, key in keys if (record := self.read(key)) and record.get("draft_state") != "discarded"]
 
     def read(self, source):
         path = self.directory(source) / "timeline.json"
@@ -303,9 +310,10 @@ class DecisionTimelines:
         )
         pending.replace(path)
 
-    def create(self, source, request, log, *, separate=False, recorded=None):
+    def create(self, source, request, log, *, separate=False, recorded=None, draft=False):
         validate_request(request)
-        if separate:
+        parent_source = source
+        if separate or draft:
             fingerprint = hashlib.sha256(json.dumps(request, sort_keys=True).encode()).hexdigest()[:12]
             source += f"?trial={fingerprint}"
         clip = request["evidence"]
@@ -316,12 +324,18 @@ class DecisionTimelines:
         with self.lock:
             existing = self.read(source)
             if existing:
+                if existing.get("draft_state") == "discarded":
+                    raise ValueError("This draft was discarded. Create a fresh draft from the match.")
                 saved = Path(existing["record"]).with_name("request.json")
                 if saved.is_file() and request == json.loads(saved.read_text()):
                     return existing, False
                 raise ValueError("This match already has a candidate timeline.")
             current = (recorded or {}).get("teams", {}).get(request["team"], {})
             parent_id = request.get("controller_base") or current.get("id")
+            example = request.get("example")
+            if example and (not draft or (parent_source, tick, request["team"], parent_id)
+                            != (RELAY_SOURCE, RELAY_TICK, "blue", RELAY_PARENT)):
+                raise ValueError("The Relay Outlet example uses Blue's recorded controller at B1's pass.")
             parent = self.controllers().get(parent_id) if parent_id else None
             if request.get("controller_base") and parent is None:
                 raise ValueError("Choose an available controller version to build on.")
@@ -329,6 +343,10 @@ class DecisionTimelines:
             same_controller = parent_id == current.get("id") and not recorded_build.get("working_copy_sha256")
             base = (parent or {}).get("commit") or (recorded_build.get("commit") if same_controller else None)
             candidate = create_candidate(request, stack=self.stack, base=base or "HEAD")
+            if example:
+                manifest_file = Path(candidate["record"])
+                if not json.loads(manifest_file.read_text()).get("example_commit"):
+                    apply_relay_example(Path(candidate["worktree"]), manifest_file)
             now = datetime.now(timezone.utc).isoformat(timespec="seconds")
             new_name = request.get("controller_name", "").strip()
             record = {key: value for key, value in candidate.items() if key != "created"} | {
@@ -350,9 +368,74 @@ class DecisionTimelines:
                     "implementation": (parent or current).get("implementation"),
                 },
             }
+            if draft:
+                record.update(draft_state="editing", draft_created_at=now)
             self.directory(source).mkdir(parents=True, exist_ok=True)
             self.save(source, record)
             return dict(record, resumable=False), True
+
+    def workspace_stack(self, record):
+        return Path(record["worktree"]) / self.stack.relative_to(
+            Path(git(self.stack, "rev-parse", "--show-toplevel"))
+        )
+
+    def draft_details(self, record):
+        path = Path(record["record"])
+        manifest = json.loads(path.read_text())
+        stack = self.workspace_stack(record)
+        details = describe_draft(stack, manifest, record, self.controllers())
+        tested = record.get("build")
+        details["can_save"] = bool(details["files"] and tested and record["status"] in ("ready", "finished")
+                                   and record.get("verified_draft"))
+        return details
+
+    def finish_draft(self, source, action, name=None, comparison=None):
+        with self.lock:
+            record = self.read(source)
+            if not record or not record.get("draft_state"):
+                raise ValueError("Open a coaching draft first.")
+            if record["draft_state"] == "saved" and action == "save-version":
+                return record
+            if record["draft_state"] == "discarded" and action == "discard-draft":
+                return record
+            if record["draft_state"] != "editing" or record["status"] in ("running", "continuing", "switching"):
+                raise ValueError("Finish replaying the open draft before making that change.")
+            if action == "discard-draft":
+                if self.running == source:
+                    self.stop(record)
+                record["draft_state"] = "discarded"
+            else:
+                if not isinstance(name, str) or not 0 < len(name.strip()) <= 100 or any(ord(c) < 32 for c in name):
+                    raise ValueError("Enter a controller name of up to 100 characters.")
+                details = self.draft_details(record)
+                if not details["can_save"]:
+                    raise ValueError("Replay the draft's source changes before saving a version.")
+                path = Path(record["record"])
+                request = json.loads(path.with_name("request.json").read_text())
+                parent, _, variant = source.partition("?trial=")
+                fork_frame = record["fork_tick"]
+                report = dict(trigger=request["title"], description=request["intent"],
+                              observations=[request["observation"]] if request.get("observation") else [],
+                              changes=details["changes"] or details["files"], depends_on=details["depends_on"],
+                              files=details["files"], comparison=comparison,
+                              source_url=f"{parent}?frame={fork_frame}",
+                              replay_url=f"{parent}?timeline=branch&trial={variant}&frame={fork_frame}")
+                now = datetime.now(timezone.utc).isoformat(timespec="seconds")
+                identity = record["controller"]
+                release = dict(id=f"{identity['id']}@{details['version']}", name=name.strip(),
+                               version=details["version"], family_id=details["family_id"],
+                               implementation=details["implementation"], parent_id=identity["parent_id"],
+                               created_at=record.get("draft_created_at") or identity["updated_at"],
+                               updated_at=now, report=report,
+                               source=source, team=record["team"], draft_branch=record["branch"],
+                               tested_build=record["build"], replay_mode=record["run_mode"])
+                release = commit_release(self.workspace_stack(record), path, release, record["build"])
+                self.store_release(release)
+                record.update(draft_state="saved", saved_release=release, expected_commit=release["commit"],
+                              title=f"{record['team'].title()} · {release['name']} v{release['version']}")
+                record["controller_versions"]["teams"][record["team"]] = release
+            self.save(source, record)
+            return record
 
     def select_controller(self, source, release_id, team, tick, log, samples, config, *, full=False,
                           recorded_build=None):
@@ -388,14 +471,12 @@ class DecisionTimelines:
     def run(self, source, log, samples, config, duration, recorded=None, *, timing=None, full=False):
         with self.lock:
             record = self.read(source)
-            if not record or record.get("promoted"):
+            if not record or record.get("promoted") or record.get("draft_state") in ("discarded", "saved"):
                 raise ValueError("Open a candidate timeline that has yet to take over.")
             initial = fork_input(log, samples, record["fork_tick"], config)
             periods = remainder_periods(log, record["fork_tick"], timing or {}) if full else None
             initial["preview_seconds"] = TRIAL_SECONDS
-            stack = Path(record["worktree"]) / self.stack.relative_to(
-                Path(git(self.stack, "rev-parse", "--show-toplevel"))
-            )
+            stack = self.workspace_stack(record)
             runner = stack / "scripts/run_five_roles.py"
             if not runner.is_file():
                 raise ValueError("The candidate workspace is unavailable.")
@@ -405,6 +486,8 @@ class DecisionTimelines:
             ):
                 raise ValueError("The saved controller checkout no longer matches its version.")
             manifest = json.loads(Path(record["record"]).read_text()) if record.get("record") else {}
+            if record.get("draft_state") and not changed_runtime(stack, manifest["base_commit"]):
+                raise ValueError("Apply the coaching change in the draft workspace before replaying it.")
             if record.get("controller") and build and not build["working_copy_sha256"]:
                 record["controller"]["updated_at"] = git(
                     stack, "show", "-s", "--format=%cI", build["commit"]
@@ -442,6 +525,7 @@ class DecisionTimelines:
                 trial_end=record["fork_time"],
                 controller_versions=versions,
                 run_mode="remainder" if full else "preview",
+                verified_draft=False,
             )
             command = [
                 sys.executable,
@@ -522,19 +606,22 @@ class DecisionTimelines:
         except (OSError, ValueError) as error:
             print(f"Could not save the controller release: {error}", file=sys.stderr)
 
-    @staticmethod
-    def finished_record(status, folder, phase):
+    def finished_record(self, status, folder, phase):
         with gzip.open(folder / "roles.json.gz", "rt") as roles:
             trace = json.load(roles)
         return dict(
             status,
             status=phase,
             trial_end=round(status["fork_time"] + trace["frames"][-1]["clock"], 6),
+            verified_draft=bool(status.get("draft_state") and status.get("build")
+                                and source_build(self.workspace_stack(status), RUNTIME_PATHS) == status["build"]),
         )
 
     def promote(self, source, stop_parent, *, merge=True):
         with self.lock:
             record = self.read(source)
+            if record and record.get("draft_state"):
+                raise ValueError("A coaching draft stays on its own timeline. Save it as a controller version.")
             if not record or not record["resumable"]:
                 raise ValueError(
                     "Run the trial and wait for Webots to pause at the end of the preview."

@@ -13,13 +13,13 @@ REQUEST_FORMAT = "roboturk.decision_change_request.v1"
 LAYERS = ("strategy", "interaction", "behavior")
 
 
-def git(folder, *args, data=None):
+def git(folder, *args, data=None, strip=True):
     result = subprocess.run(
         ["git", *args], cwd=folder, input=data, text=True, capture_output=True, check=False
     )
     if result.returncode:
         raise ValueError(result.stderr.strip() or f"Git {args[0]} failed.")
-    return result.stdout.strip()
+    return result.stdout.strip() if strip else result.stdout
 
 
 def validate_request(value):
@@ -31,6 +31,8 @@ def validate_request(value):
             raise ValueError(f"Enter a {field} for the decision change.")
     if value.get("team") not in ("blue", "yellow"):
         raise ValueError("Choose the team whose decision should change.")
+    if value.get("example") not in (None, "relay-outlet"):
+        raise ValueError("Choose an available coaching example.")
     name = value.get("controller_name", "")
     parent = value.get("controller_base")
     if not isinstance(name, str) or len(name) > 100:

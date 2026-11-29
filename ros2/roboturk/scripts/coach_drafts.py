@@ -1,0 +1,92 @@
+"""Build and publish immutable controller versions from a tested coaching draft."""
+
+import json
+from pathlib import Path
+import re
+
+from controller_versions import source_build
+from decision_changes import git, next_version
+
+
+RUNTIME_PATHS = ("scripts", "src", "policies")
+RELAY_COMMIT = "2acb222706d00ee6ff8a9e203deef3c507ee67eb"
+RELAY_SOURCE = "/matches/9cda44b067a3/"
+RELAY_TICK = 92
+RELAY_PARENT = "team-wide@1.0.0"
+PERSONAL_IDENT = "Kadir Uyanik <717445+kadiru@users.noreply.github.com>"
+
+
+def apply_relay_example(repo, record_path):
+    """Copy the published experiment's controller patch into this draft workspace."""
+    path = Path(record_path)
+    record = json.loads(path.read_text())
+    original = (
+        "ros2/roboturk/docs/controller-changes/secure-and-recycle-through-b3-dd539ae0293c/"
+        "candidate.json"
+    )
+    example = json.loads(git(repo, "show", f"{RELAY_COMMIT}:{original}"))
+    patch = git(repo, "diff", "--binary", f"{RELAY_COMMIT}^", RELAY_COMMIT, "--", "ros2/roboturk/src", strip=False)
+    if not patch:
+        raise ValueError("The saved Relay Outlet example is unavailable in this checkout.")
+    git(repo, "apply", "--check", "-", data=patch)
+    git(repo, "apply", "-", data=patch)
+    record.update(change_plan=example["change_plan"], implementation=example["implementation"],
+                  suggested_name="Shielded Relay Outlet", example_commit=RELAY_COMMIT)
+    path.write_text(json.dumps(record, indent=2) + "\n")
+
+
+def release_family(release_id, parent):
+    return parent.get("family_id") or release_id or parent.get("id")
+
+
+def describe_draft(stack, manifest, record, controllers):
+    parent_id = record["controller"].get("parent_id")
+    parent = controllers.get(parent_id, {})
+    family = release_family(parent_id, parent) or record["controller"]["id"]
+    versions = [release["version"] for release_id, release in controllers.items()
+                if release_family(release_id, release) == family and
+                re.fullmatch(r"\d+\.\d+\.\d+", release["version"])]
+    latest = max(versions, default=None, key=lambda version: tuple(map(int, version.split("."))))
+    files = changed_runtime(stack, manifest["base_commit"])
+    plan = manifest["change_plan"]
+    implementation = manifest.get("implementation") or record["controller"]["implementation"]
+    new_implementation = implementation and implementation != parent.get("implementation")
+    name = (manifest.get("suggested_name") or (implementation.replace("-", " ").title() if new_implementation else None)
+            or record["title"])
+    version = next_version(latest, plan["layers"] or ("behavior",),
+                           breaks_contract=bool(plan.get("breaks_contract"))) if latest else "1.0.0"
+    return dict(name=name, version=version, family_id=family, implementation=implementation,
+                files=files, changes=plan["changes"], depends_on=plan["dependencies"])
+
+
+def changed_runtime(stack, base):
+    tracked = git(stack, "diff", "--name-only", "--no-renames", "-z", "--relative", base, "--", *RUNTIME_PATHS)
+    untracked = git(stack, "ls-files", "--others", "--exclude-standard", "-z", "--", *RUNTIME_PATHS)
+    return sorted(set(filter(None, (tracked + untracked).split("\0"))))
+
+
+def commit_release(stack, record_path, release, tested):
+    """Commit only the tested runtime and its release receipt on the draft branch."""
+    if git(stack, "branch", "--show-current") != release["draft_branch"]:
+        raise ValueError("Open the draft's own Git branch before saving the version.")
+    repo = Path(git(stack, "rev-parse", "--show-toplevel"))
+    receipt = record_path.with_name("release.json")
+    head = git(stack, "rev-parse", "HEAD")
+    try:
+        previous = json.loads(git(repo, "show", f"{head}:{receipt.relative_to(repo).as_posix()}"))
+    except ValueError:
+        previous = None
+    if previous and previous["source"] == release["source"] and previous["tested_build"] == tested:
+        if source_build(stack, RUNTIME_PATHS)["working_copy_sha256"]:
+            raise ValueError("The saved draft checkout has local edits. Use its published commit.")
+        return previous | {"commit": head}
+    if source_build(stack, RUNTIME_PATHS) != tested:
+        raise ValueError("The source changed after the replay. Replay the draft again before saving.")
+    for identity in ("GIT_AUTHOR_IDENT", "GIT_COMMITTER_IDENT"):
+        if not git(stack, "var", identity).startswith(PERSONAL_IDENT + " "):
+            raise ValueError("Set the verified RoboTurk Git identity in this workspace before saving.")
+    receipt.write_text(json.dumps(release, indent=2) + "\n")
+    files = [*changed_runtime(stack, "HEAD"), str(record_path.relative_to(stack)), str(receipt.relative_to(stack))]
+    git(stack, "add", "-A", "--", *files)
+    git(stack, "commit", "--only", "-m", f"Save controller {release['name']} v{release['version']}", "--", *files)
+    return release | {"commit": git(stack, "rev-parse", "HEAD")}

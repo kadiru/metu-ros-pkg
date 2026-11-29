@@ -153,6 +153,70 @@ def test_new_controller_branches_from_the_recorded_build(change_tool, tmp_path, 
     assert record["controller"]["created_at"] != parent_release["created_at"]
 
 
+def test_coached_draft_saves_only_the_replayed_change_once(change_tool, tmp_path, monkeypatch):
+    timeline = importlib.import_module("decision_timeline")
+    repo = tmp_path / "repo"
+    stack = repo / "ros2/roboturk"
+    code = stack / "src/passing.py"
+    code.parent.mkdir(parents=True)
+    code.write_text("OUTLET = 'front'\n")
+    git = change_tool.git
+    git(repo, "init", "-b", "master")
+    git(repo, "config", "user.name", "Kadir Uyanik")
+    git(repo, "config", "user.email", "717445+kadiru@users.noreply.github.com")
+    git(repo, "add", ".")
+    git(repo, "commit", "-m", "Original controller")
+    base = git(repo, "rev-parse", "HEAD")
+    service = timeline.DecisionTimelines(tmp_path, None, stack=stack)
+    parent = dict(id="original", name="Team-wide", version="1.0.0", created_at="yesterday", implementation="balanced")
+    monkeypatch.setattr(service, "installed_controllers", {"original": parent})
+    request = dict(request_value(), controller_base="original", observation="The forward pass was intercepted.")
+    request["evidence"]["source"]["seed"] = 123
+    match = {"seed": 123, "dt": .04, "frames": [{}] * 100}
+    recorded = dict(build={"commit": base}, teams={"yellow": parent})
+    main = "/matches/123456789abc/"
+    record, _ = service.create(main, request, match, recorded=recorded, draft=True)
+    key = record["source"]
+    draft = service.workspace_stack(record)
+    path = Path(record["record"])
+    manifest = json.loads(path.read_text())
+    manifest["change_plan"]["layers"] = ["interaction"]
+    manifest["change_plan"]["changes"] = ["Offer a rear outlet."]
+    path.write_text(json.dumps(manifest))
+    outlet = draft / "src/passing.py"
+    outlet.write_text("OUTLET = 'rear'\n")
+    extra = draft / "src/receive.py"
+    extra.write_text("CUSHION = True\n")
+    unrelated = draft / "notes.txt"
+    unrelated.write_text("Separate draft notes.\n")
+    git(draft, "add", "notes.txt")
+    tested = timeline.source_build(draft, timeline.RUNTIME_PATHS)
+    record.update(status="finished", run_mode="remainder", build=tested, verified_draft=True,
+                  controller_versions={"teams": {"yellow": parent}})
+    service.save(key, record)
+    assert list(service.controllers()) == ["original"]
+    assert service.draft_details(record)["version"] == "1.1.0"
+    outlet.write_text("OUTLET = 'changed since replay'\n")
+    with pytest.raises(ValueError, match="source changed after the replay"):
+        service.finish_draft(key, "save-version", "Rear outlet")
+    outlet.write_text("OUTLET = 'rear'\n")
+    saved = service.finish_draft(key, "save-version", "Rear outlet")
+    release = saved["saved_release"]
+    assert release["parent_id"] == "original"
+    assert release["tested_build"] == tested
+    assert service.finish_draft(key, "save-version", "Rear outlet")["saved_release"] == release
+    assert release["id"] in service.controllers()
+    assert git(repo, "rev-parse", "HEAD") == base
+    assert code.read_text() == "OUTLET = 'front'\n"
+    assert git(draft, "diff", "--cached", "--name-only", "--relative") == "notes.txt"
+    assert set(release["report"]["files"]) == {"src/passing.py", "src/receive.py"}
+
+    discarded, _ = service.create(main, dict(request, title="Discarded"), match, recorded=recorded, draft=True)
+    assert service.finish_draft(discarded["source"], "discard-draft")["draft_state"] == "discarded"
+    assert [item["title"] for item in service.alternatives(main)] == [saved["title"]]
+    assert Path(discarded["record"]).is_file()
+
+
 def test_remainder_uses_playing_time_and_counts_only_postfork_outcomes(change_tool):
     remainder = importlib.import_module("match_remainder")
     first, second = remainder.PLAYING

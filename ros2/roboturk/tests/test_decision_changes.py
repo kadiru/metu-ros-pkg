@@ -168,14 +168,15 @@ def test_coached_draft_saves_only_the_replayed_change_once(change_tool, tmp_path
     git(repo, "commit", "-m", "Original controller")
     base = git(repo, "rev-parse", "HEAD")
     service = timeline.DecisionTimelines(tmp_path, None, stack=stack)
-    parent = dict(id="original", name="Team-wide", version="1.0.0", created_at="yesterday", implementation="balanced")
+    parent = dict(id="original", name="Hoca Team", version="1.0.0", created_at="yesterday", implementation="balanced")
     monkeypatch.setattr(service, "installed_controllers", {"original": parent})
-    request = dict(request_value(), controller_base="original", observation="The forward pass was intercepted.")
+    request = dict(request_value(), observation="The forward pass was intercepted.")
     request["evidence"]["source"]["seed"] = 123
     match = {"seed": 123, "dt": .04, "frames": [{}] * 100}
     recorded = dict(build={"commit": base}, teams={"yellow": parent})
     main = "/matches/123456789abc/"
     record, _ = service.create(main, request, match, recorded=recorded, draft=True)
+    assert record["controller"]["parent_id"] == "original"
     key = record["source"]
     draft = service.workspace_stack(record)
     path = Path(record["record"])
@@ -203,6 +204,9 @@ def test_coached_draft_saves_only_the_replayed_change_once(change_tool, tmp_path
     saved = service.finish_draft(key, "save-version", "Rear outlet")
     release = saved["saved_release"]
     assert release["parent_id"] == "original"
+    assert release["name"] == "Hoca Team"
+    assert release["version"] == "1.1.0"
+    assert release["report"]["title"] == "Rear outlet"
     assert release["tested_build"] == tested
     assert service.finish_draft(key, "save-version", "Rear outlet")["saved_release"] == release
     assert release["id"] in service.controllers()
@@ -211,10 +215,27 @@ def test_coached_draft_saves_only_the_replayed_change_once(change_tool, tmp_path
     assert git(draft, "diff", "--cached", "--name-only", "--relative") == "notes.txt"
     assert set(release["report"]["files"]) == {"src/passing.py", "src/receive.py"}
 
-    discarded, _ = service.create(main, dict(request, title="Discarded"), match, recorded=recorded, draft=True)
+    discarded, _ = service.create(main, dict(request, title="Discarded", controller_base=release["id"]),
+                                  match, recorded=recorded, draft=True)
+    assert discarded["controller"]["parent_id"] == release["id"]
+    assert service.draft_details(discarded)["version"] == "1.1.1"
+    assert json.loads(Path(discarded["record"]).read_text())["base_commit"] == release["commit"]
     assert service.finish_draft(discarded["source"], "discard-draft")["draft_state"] == "discarded"
     assert [item["title"] for item in service.alternatives(main)] == [saved["title"]]
     assert Path(discarded["record"]).is_file()
+
+
+def test_controller_picker_orders_numeric_versions_before_dates(change_tool):
+    controllers = importlib.import_module("controller_versions")
+    releases = [
+        dict(id="1.9", version="1.9.0", updated_at="2026-11-29T01:00:00-08:00"),
+        dict(id="1.10-older", version="1.10.0", updated_at="2026-11-28T18:00:00-08:00"),
+        dict(id="2.0", version="2.0.0", updated_at=None),
+        dict(id="1.10-newer", version="1.10.0", updated_at="2026-11-29T03:00:00+00:00"),
+    ]
+    assert [item["id"] for item in controllers.newest_releases(releases)] == [
+        "2.0", "1.10-newer", "1.10-older", "1.9",
+    ]
 
 
 def test_remainder_uses_playing_time_and_counts_only_postfork_outcomes(change_tool):

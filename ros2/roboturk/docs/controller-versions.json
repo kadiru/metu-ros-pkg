@@ -9,7 +9,8 @@
   },
   "releases": {
     "team-wide@1.0.0": {
-      "name": "Team-wide assignment",
+      "name": "Hoca Team",
+      "title": "Team-wide assignment",
       "version": "1.0.0",
       "implementation": "balanced",
       "parent": null,
@@ -21,7 +22,8 @@
       "moments": []
     },
     "local-priority@1.0.0": {
-      "name": "Local Priority",
+      "name": "Hoca Local",
+      "title": "Local priority",
       "version": "1.0.0",
       "implementation": "priority",
       "parent": "team-wide@1.0.0",
@@ -33,7 +35,8 @@
       "moments": []
     },
     "coordinated@1.0.0": {
-      "name": "Coordinated",
+      "name": "Hoca Coordinated",
+      "title": "Coordinated outlets",
       "version": "1.0.0",
       "implementation": "coordinated",
       "parent": "team-wide@1.0.0",

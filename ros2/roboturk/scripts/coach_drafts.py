@@ -2,9 +2,8 @@
 
 import json
 from pathlib import Path
-import re
 
-from controller_versions import source_build
+from controller_versions import release_version, source_build
 from decision_changes import git, next_version
 
 
@@ -31,7 +30,7 @@ def apply_relay_example(repo, record_path):
     git(repo, "apply", "--check", "-", data=patch)
     git(repo, "apply", "-", data=patch)
     record.update(change_plan=example["change_plan"], implementation=example["implementation"],
-                  suggested_name="Shielded Relay Outlet", example_commit=RELAY_COMMIT)
+                  suggested_title="Shielded relay outlet", example_commit=RELAY_COMMIT)
     path.write_text(json.dumps(record, indent=2) + "\n")
 
 
@@ -44,18 +43,16 @@ def describe_draft(stack, manifest, record, controllers):
     parent = controllers.get(parent_id, {})
     family = release_family(parent_id, parent) or record["controller"]["id"]
     versions = [release["version"] for release_id, release in controllers.items()
-                if release_family(release_id, release) == family and
-                re.fullmatch(r"\d+\.\d+\.\d+", release["version"])]
-    latest = max(versions, default=None, key=lambda version: tuple(map(int, version.split("."))))
+                if release_family(release_id, release) == family and release_version(release.get("version"))]
+    latest = max(versions, default=None, key=release_version)
     files = changed_runtime(stack, manifest["base_commit"])
     plan = manifest["change_plan"]
     implementation = manifest.get("implementation") or record["controller"]["implementation"]
-    new_implementation = implementation and implementation != parent.get("implementation")
-    name = (manifest.get("suggested_name") or (implementation.replace("-", " ").title() if new_implementation else None)
-            or record["title"])
+    title = manifest.get("suggested_title") or manifest.get("suggested_name") or record["title"]
     version = next_version(latest, plan["layers"] or ("behavior",),
                            breaks_contract=bool(plan.get("breaks_contract"))) if latest else "1.0.0"
-    return dict(name=name, version=version, family_id=family, implementation=implementation,
+    return dict(name=parent.get("name", record["controller"]["name"]), title=title,
+                version=version, family_id=family, implementation=implementation,
                 files=files, changes=plan["changes"], depends_on=plan["dependencies"])
 
 

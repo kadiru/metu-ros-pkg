@@ -189,7 +189,7 @@
             <button id="draft-copy" type="button">Copy workspace path</button>
           </div>
           <form id="draft-publish" hidden>
-            <label>Controller name<input id="draft-name" required maxlength="100" type="text"></label>
+            <label>Change title<input id="draft-change-title" required maxlength="100" type="text"></label>
             <button id="draft-save" class="primary" type="submit">Save version</button>
           </form>
           <p id="draft-feedback" class="label" role="status"></p>
@@ -267,7 +267,7 @@
             <div class="coach-anchor"><h3>Coach this moment</h3><span id="change-moment" class="label"></span></div>
             <label>Team<select id="change-team"><option value="blue">Blue</option><option value="yellow">Yellow</option></select></label>
             <div id="change-controller-fields" class="change-fields" hidden>
-              <label>Base controller<select id="change-controller"><option value="">Current match controller</option></select></label>
+              <label>Base controller<select id="change-controller"></select></label>
               <p id="change-controller-dates" class="label" hidden></p>
             </div>
             <button id="load-coach-example" type="button" hidden>Use B1 pass example</button>

@@ -1,8 +1,8 @@
 # Controller versions in Hoca
 
-In **Match setup → Practice**, select a controller release independently for Blue and Yellow. The first catalog contains Team-wide assignment, Local Priority, and Coordinated, each at `1.0.0`. Their labels are stable. The selected playbook and passing preference remain match settings. Game mode uses the default team-wide controller release for both teams.
+In **Match setup → Practice**, select a controller release independently for Blue and Yellow. The installed families are **Hoca Team**, **Hoca Local**, and **Hoca Coordinated**, each at `1.0.0`. Game mode uses Hoca Team for both teams. The selected playbook and passing preference remain match settings.
 
-The [controller catalog](controller-versions.json) gives each release an ID, parent, introduction commit, trigger, changes by layer, dependencies, and links to recorded moments when available. **Controller history** in Hoca displays the release notes and opens the linked evidence. A change can keep its family name and increment its version. A new family name describes a substantial change in the controller's approach.
+The [controller catalog](controller-versions.json) gives each release an ID, parent, introduction commit, trigger, changes by layer, dependencies, and links to recorded moments when available. **Controller history** displays the descriptive change title and release notes. The earlier Relay Outlet release appears as **Hoca Lab v1.0.0**, with Relay outlet as its title and its original ID and commit retained.
 
 ```mermaid
 flowchart LR
@@ -18,7 +18,7 @@ flowchart LR
 
 Each Hoca-launched match writes `controller-versions.json` beside its recording. It captures both release records, the source build, and hashes of the world and policy inputs. The full Git commit identifies the source across branches. The build number is the first-parent commit count and is meaningful within one line of development. A local working copy has a separate change digest. Match setup keeps the strategies, seed, motion limits, and runtime options in `spec.json`. The match menu shows the recorded versions and telemetry clip exports carry the same record. Use a committed checkout for a reproducible comparison.
 
-The match's **Coach → Controllers** picker lists installed implementations and committed, tested releases saved on this Hoca server. Each row shows its name, version, creation date, and last update. For a saved candidate, Hoca runs the pinned Git commit in a detached worktree. The release report links its original coaching moment and the Webots trial. Both teams share the trial build, so versions that require different source checkouts cannot be combined in one trial. Exact mid-match checkpoint restoration and separate runtime builds per team are future work.
+The match's **Coach → Controllers** and **Base controller** pickers list installed implementations and tested releases saved on this Hoca server, with the highest numeric version first. Update time breaks ties. The selected team's recorded release is selected by default even when another entry has a higher version. The history and coaching form show the dates alongside the chosen release. Hoca runs a saved candidate's pinned Git commit in a detached worktree. Both teams share the trial build. Exact mid-match checkpoint restoration and separate runtime builds per team are future work.
 
 Git versions the full controller and its dependencies. Each saved release has a readable `name-vX.Y.Z-commit.json` and matching Markdown report in the Hoca sessions directory under `decision-timelines/controllers`. Source files keep stable names. The [Relay Outlet v1.0.0 release note](controller-releases/relay-outlet-v1.0.0.md) shows the trigger, the sequence, and the comparison with the original pass.
 

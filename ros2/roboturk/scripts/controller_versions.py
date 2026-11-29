@@ -1,8 +1,10 @@
 """Identify selectable controller releases and the source build used by a match."""
 
+from datetime import datetime
 import hashlib
 import json
 from pathlib import Path
+import re
 import subprocess
 
 from roboturk.five_strategy import DECISION_CONTROLLERS
@@ -20,6 +22,18 @@ def load_catalog():
         if releases[release_id]["implementation"] not in DECISION_CONTROLLERS:
             raise ValueError(f"Controller release {release_id} has no installed implementation.")
     return catalog
+
+
+def release_version(version):
+    return tuple(map(int, version.split("."))) if re.fullmatch(r"\d+\.\d+\.\d+", version or "") else ()
+
+
+def newest_releases(releases):
+    def order(release):
+        date = release.get("updated_at")
+        return release_version(release.get("version")), datetime.fromisoformat(date).timestamp() if date else 0
+
+    return sorted(releases, key=order, reverse=True)
 
 
 def match_releases(catalog, requested, strategies):

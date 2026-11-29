@@ -7,7 +7,7 @@ function createTimelineControls(match, currentFrame, currentRobot, timeText) {
   const endpoint = `timeline${variant ? `?trial=${variant}` : ""}`;
   let extend = () => {};
 
-  function show(branch, frame, trial = variant, coach = false, team) {
+  function show(branch, frame, trial = variant, coach = false, team, base) {
     const url = new URL(location.href);
     if (branch) url.searchParams.set("timeline", "branch");
     else url.searchParams.delete("timeline");
@@ -15,7 +15,10 @@ function createTimelineControls(match, currentFrame, currentRobot, timeText) {
     else url.searchParams.delete("trial");
     if (coach) url.searchParams.set("coach", "1");
     else url.searchParams.delete("coach");
-    if (team) url.searchParams.set("team", team);
+    if (coach && team) url.searchParams.set("team", team);
+    else url.searchParams.delete("team");
+    if (coach && base) url.searchParams.set("base", base);
+    else url.searchParams.delete("base");
     url.searchParams.set("frame", frame);
     const robot = currentRobot();
     if (robot) url.searchParams.set("robot", robot);
@@ -158,7 +161,7 @@ function createTimelineControls(match, currentFrame, currentRobot, timeText) {
         feedback.textContent = action === "save-version" ? "Saving the tested controller…" : "Discarding draft…";
         try {
           const response = await fetch(endpoint, { method: "POST", headers: { "Content-Type": "application/json" },
-            body: JSON.stringify({ action, name: byId("draft-name").value }) });
+            body: JSON.stringify({ action, title: byId("draft-change-title").value }) });
           const result = await response.json();
           if (!response.ok) throw new Error(result.error);
           if (action === "save-version") show(true, currentFrame());
@@ -206,5 +209,6 @@ function createTimelineControls(match, currentFrame, currentRobot, timeText) {
   }
 
   return { open: (frame, trial) => show(true, frame, trial),
-    requestFromMain: (team) => show(false, Math.min(currentFrame(), timeline.parent_last), variant, true, team), extend };
+    requestFromMain: (team, base) => show(false, Math.min(currentFrame(), timeline.parent_last), variant, true, team, base),
+    extend };
 }

@@ -177,13 +177,17 @@ class DecisionTimelines:
                     created_at=date,
                     updated_at=date,
                     parent_id=release.get("parent"),
-                    report={key: release[key] for key in ("description", "trigger", "changes", "depends_on")},
+                    report={key: release[key] for key in ("title", "description", "trigger", "changes", "depends_on")},
                 )
         saved = {}
         for path in sorted((self.root / "controllers").glob("*.json")):
             release = json.loads(path.read_text())
             if "report" in release or release["id"] not in saved:
                 saved[release["id"]] = release
+        for release in saved.values():
+            if release.get("name") == "Relay Outlet" and release.get("implementation") == "relay-outlet":
+                release["name"] = "Hoca Lab"
+                release.setdefault("report", {})["title"] = "Relay outlet"
         return self.installed_controllers | saved
 
     def backfill_controller_reports(self):
@@ -264,6 +268,7 @@ class DecisionTimelines:
         draft = note.with_suffix(".md.tmp")
         draft.write_text(
             f"# {version['name']} v{version['version']}\n\n"
+            + (f"{report['title']}\n\n" if report.get("title") else "") +
             f"Created {version['created_at']} · Updated {version['updated_at']}\n\n"
             f"Source commit `{commit}`\n\n## Why it changed\n\n"
             f"{report['trigger']}\n\n{report['description']}\n\n"
@@ -341,14 +346,14 @@ class DecisionTimelines:
                 raise ValueError("Choose an available controller version to build on.")
             recorded_build = (recorded or {}).get("build") or {}
             same_controller = parent_id == current.get("id") and not recorded_build.get("working_copy_sha256")
-            base = (parent or {}).get("commit") or (recorded_build.get("commit") if same_controller else None)
+            base = (recorded_build.get("commit") if same_controller else None) or (parent or {}).get("commit")
             candidate = create_candidate(request, stack=self.stack, base=base or "HEAD")
             if example:
                 manifest_file = Path(candidate["record"])
                 if not json.loads(manifest_file.read_text()).get("example_commit"):
                     apply_relay_example(Path(candidate["worktree"]), manifest_file)
             now = datetime.now(timezone.utc).isoformat(timespec="seconds")
-            new_name = request.get("controller_name", "").strip()
+            new_name = "" if draft else request.get("controller_name", "").strip()
             record = {key: value for key, value in candidate.items() if key != "created"} | {
                 "source": source,
                 "title": request["title"],
@@ -389,7 +394,7 @@ class DecisionTimelines:
                                    and record.get("verified_draft"))
         return details
 
-    def finish_draft(self, source, action, name=None, comparison=None):
+    def finish_draft(self, source, action, title=None, comparison=None):
         with self.lock:
             record = self.read(source)
             if not record or not record.get("draft_state"):
@@ -405,8 +410,8 @@ class DecisionTimelines:
                     self.stop(record)
                 record["draft_state"] = "discarded"
             else:
-                if not isinstance(name, str) or not 0 < len(name.strip()) <= 100 or any(ord(c) < 32 for c in name):
-                    raise ValueError("Enter a controller name of up to 100 characters.")
+                if not isinstance(title, str) or not 0 < len(title.strip()) <= 100 or any(ord(c) < 32 for c in title):
+                    raise ValueError("Enter a change title of up to 100 characters.")
                 details = self.draft_details(record)
                 if not details["can_save"]:
                     raise ValueError("Replay the draft's source changes before saving a version.")
@@ -414,7 +419,7 @@ class DecisionTimelines:
                 request = json.loads(path.with_name("request.json").read_text())
                 parent, _, variant = source.partition("?trial=")
                 fork_frame = record["fork_tick"]
-                report = dict(trigger=request["title"], description=request["intent"],
+                report = dict(title=title.strip(), trigger=request["title"], description=request["intent"],
                               observations=[request["observation"]] if request.get("observation") else [],
                               changes=details["changes"] or details["files"], depends_on=details["depends_on"],
                               files=details["files"], comparison=comparison,
@@ -422,7 +427,7 @@ class DecisionTimelines:
                               replay_url=f"{parent}?timeline=branch&trial={variant}&frame={fork_frame}")
                 now = datetime.now(timezone.utc).isoformat(timespec="seconds")
                 identity = record["controller"]
-                release = dict(id=f"{identity['id']}@{details['version']}", name=name.strip(),
+                release = dict(id=f"{identity['id']}@{details['version']}", name=details["name"],
                                version=details["version"], family_id=details["family_id"],
                                implementation=details["implementation"], parent_id=identity["parent_id"],
                                created_at=record.get("draft_created_at") or identity["updated_at"],

@@ -258,7 +258,7 @@ function openMomentClip(anchor, note, requestChange = false) {
     byId("change-controller-fields").hidden = changeCreate.hidden;
     draftId = crypto.randomUUID();
     useCoachExample = false;
-    changeController.value = "";
+    selectControllerForTeam(changeController, byId("change-team").value, anchor.baseController);
     updateChangeController();
   }
   clipNote.value = note;
@@ -309,14 +309,16 @@ function telemetryClip() {
 }
 
 function decisionRequest(clip) {
+  const team = byId("change-team").value;
+  const base = changeController.value;
   return {
     format: "roboturk.decision_change_request.v1",
     title: byId("change-title").value.trim(),
-    team: byId("change-team").value,
+    team,
     observation: byId("change-observed").value.trim(),
     intent: clip.note,
     acceptance: byId("change-acceptance").value.trim(),
-    ...(changeController.value && { controller_base: changeController.value }),
+    ...(base && base !== mainController(team)?.id && { controller_base: base }),
     draft_id: draftId,
     ...(useCoachExample && { example: "relay-outlet" }),
     evidence: clip,
@@ -327,8 +329,8 @@ function controllerDate(value) {
   return value ? new Date(value).toLocaleString([], { dateStyle: "medium", timeStyle: "short" }) : "Unrecorded";
 }
 
-function controllerOption(release) {
-  return `${controllerName(release)} · Created ${controllerDate(release.created_at)} · Updated ${controllerDate(release.updated_at)}`;
+function controllerDates(release) {
+  return `Created ${controllerDate(release.created_at)} · Updated ${controllerDate(release.updated_at)}`;
 }
 
 function controllerName(release) {
@@ -342,6 +344,19 @@ function mainController(team) {
   return saved ? { ...release, ...saved } : release;
 }
 
+function selectControllerForTeam(picker, team, requested) {
+  const current = mainController(team);
+  picker.replaceChildren(...branchControllers.map(release => new Option(
+    `${controllerName(release)}${release.id === current?.id ? " · Current" : ""}`, release.id
+  )));
+  const available = id => branchControllers.some(release => release.id === id);
+  if (picker === changeController && !available(current?.id)) {
+    picker.add(new Option(current ? `${controllerName(current)} · Current` : "Current match build", ""));
+  }
+  const base = available(requested) ? requested : available(current?.id) ? current.id : null;
+  if (base !== null || picker === changeController) picker.value = base ?? "";
+}
+
 function appendControllerReport(box, release) {
   const report = release.report ?? release;
   function line(tag, text) {
@@ -351,7 +366,8 @@ function appendControllerReport(box, release) {
     return node;
   }
   line("h3", controllerName(release));
-  line("p", `Created ${controllerDate(release.created_at)} · Updated ${controllerDate(release.updated_at)}`).className = "label";
+  line("p", controllerDates(release)).className = "label";
+  if (report.title) line("p", report.title);
   if (release.commit) line("p", `Build ${release.commit.slice(0, 12)}`).className = "label";
   if (report.trigger) line("h4", report.trigger);
   if (report.description) line("p", report.description);
@@ -470,12 +486,11 @@ async function startControllerTrial() {
 
 function updateChangeController() {
   const current = mainController(byId("change-team").value);
-  changeController.options[0].textContent = current ? `Current match · ${controllerName(current)}` : "Current match controller";
   const chosen = branchControllers.find(release => release.id === changeController.value)
     ?? current;
   const dates = byId("change-controller-dates");
   dates.hidden = !chosen;
-  if (chosen) dates.textContent = controllerOption(chosen);
+  if (chosen) dates.textContent = controllerDates(chosen);
   const example = match.coach_example;
   coachExample.hidden = !(example && clipReview?.tick === example.tick &&
     byId("change-team").value === example.team && chosen?.id === example.parent);
@@ -540,7 +555,10 @@ function showCoachingDraft() {
     : timeline.draft_state === "saved" ? `Saved ${controllerName(timeline.saved_release)}` : "Draft discarded";
   byId("draft-moment").textContent = replayTime(timeline.fork_time, 2);
   byId("draft-parent").textContent = parent ? `Based on ${controllerName(parent)}` : "";
-  if (editable && details.version) byId("draft-parent").textContent += ` · Suggested v${details.version}`;
+  if (editable && details.version) {
+    byId("draft-parent").textContent = parent ? `Based on ${controllerName(parent)} → v${details.version}`
+      : `Next release · ${controllerName(details)}`;
+  }
   const report = timeline.saved_release?.report ?? details;
   const summary = report.changes?.length ? report.changes
     : report.files?.length ? [`Modified ${report.files.length} runtime ${report.files.length === 1 ? "file" : "files"}.`] : [];
@@ -558,7 +576,7 @@ function showCoachingDraft() {
   byId("draft-replay").disabled = timeline.status === "running";
   byId("draft-discard").disabled = timeline.status === "running";
   byId("draft-publish").hidden = !editable || !details.can_save;
-  byId("draft-name").value = details.name ?? "";
+  byId("draft-change-title").value = details.title ?? "";
   if (editable) byId("draft-feedback").textContent = details.error ?? (
     !details.files?.length ? "Apply the coaching change in the draft workspace, then replay it." : ""
   );
@@ -979,7 +997,9 @@ function updateControllerLabels(frame) {
     const editing = candidate && match.decision_timeline.draft_state === "editing" && match.decision_timeline.team === team;
     const version = editing ? "Draft" : release?.version && versions ? `v${release.version}`
       : commit ?? "Unversioned";
-    const detail = release ? `${release.name} · ${version}` : "Controller unrecorded";
+    const identity = editing ? branchControllers.find(item => item.id === match.decision_timeline.controller.parent_id)
+      : branchControllers.find(item => item.id === release?.id);
+    const detail = release ? `${(identity ?? release).name} · ${version}` : "Controller unrecorded";
     label.textContent = detail;
     label.title = commit && commit !== version ? `${detail} · Build ${commit}` : detail;
   }
@@ -1024,7 +1044,7 @@ function render() {
   byId("branch-current").disabled = false;
   if (openCoaching && (!livePage || requestedFrame === null)) {
     openCoaching = false;
-    review.requestChange(replayQuery.get("team"));
+    review.requestChange(replayQuery.get("team"), replayQuery.get("base"));
   }
   updateLineup(frame);
   drawField();
@@ -1403,12 +1423,11 @@ coachExample.addEventListener("click", () => {
   updateClipRange();
 });
 clipNote.addEventListener("input", () => { if (clipNote.value.trim() !== relayIntent) useCoachExample = false; });
-for (const release of branchControllers) {
-  changeController.add(new Option(controllerOption(release), release.id));
-  trialController.add(new Option(controllerOption(release), release.id));
-}
 changeController.addEventListener("change", updateChangeController);
-byId("change-team").addEventListener("change", updateChangeController);
+byId("change-team").addEventListener("change", event => {
+  selectControllerForTeam(changeController, event.target.value);
+  updateChangeController();
+});
 byId("controller-toggle").hidden = !branchControllers.length;
 byId("timeline-fork").hidden = !branchControllers.length;
 if (match.setup_url || match.controller_versions || match.legacy_controllers) {
@@ -1427,9 +1446,7 @@ function showControllerPanel(visible) {
     const timeline = match.decision_timeline;
     const team = timeline?.team;
     if (team) byId("trial-team").value = team;
-    const saved = timeline?.controller ? branchControllers.find(release => release.commit === timeline.build?.commit
-      && release.name === timeline.controller.name) : timeline?.selected_controller;
-    if (saved) trialController.value = saved.id;
+    selectControllerForTeam(trialController, byId("trial-team").value);
     showControllerReport();
     tryController.disabled = !frames.length;
   }
@@ -1441,13 +1458,17 @@ byId("timeline-fork").addEventListener("click", () => {
   trialController.focus();
 });
 trialController.addEventListener("change", showControllerReport);
+byId("trial-team").addEventListener("change", event => {
+  selectControllerForTeam(trialController, event.target.value);
+  showControllerReport();
+});
 tryController.addEventListener("click", startControllerTrial);
-function requestChange(team) {
-  if (match.active_timeline) timelineControls.requestFromMain(team);
-  else review.requestChange(team);
+function requestChange(team, base) {
+  if (match.active_timeline) timelineControls.requestFromMain(team, base);
+  else review.requestChange(team, base);
 }
 requestChangeButton.addEventListener("click", () => requestChange());
-byId("branch-current").addEventListener("click", () => requestChange(byId("trial-team").value));
+byId("branch-current").addEventListener("click", () => requestChange(byId("trial-team").value, trialController.value));
 for (const field of [byId("change-title"), clipNote]) field.addEventListener("input", updateClipRange);
 previousButton.addEventListener("click", () => review.jump(-1));
 nextButton.addEventListener("click", () => review.jump(1));

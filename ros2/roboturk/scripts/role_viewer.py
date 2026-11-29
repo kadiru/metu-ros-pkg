@@ -14,7 +14,7 @@ from urllib.parse import parse_qs, urlsplit
 
 import numpy as np
 
-from controller_versions import MATCH_VERSIONS_FILE, match_releases
+from controller_versions import MATCH_VERSIONS_FILE, match_releases, newest_releases
 from coach_drafts import RELAY_PARENT, RELAY_SOURCE, RELAY_TICK
 from decision_changes import validate_request
 from decision_timeline import TRIAL_SECONDS, DecisionTimelines, branch_replay, webots_path
@@ -171,12 +171,16 @@ def build_data(folder, *, include_forecast=True):
     return recording
 
 
-def recorded_versions(folder, active=None):
+def recorded_versions(folder, active=None, *, catalog):
     for directory in (folder, folder.parent):
         path = directory / MATCH_VERSIONS_FILE
         if path.is_file():
             return json.loads(path.read_text())
-    return active.controller_versions if active else {}
+    if active:
+        return active.controller_versions
+    config = folder / "config.json"
+    strategies = json.loads(config.read_text()).get("team_strategies") if config.is_file() else None
+    return {"teams": match_releases(catalog, None, strategies)}
 
 
 def compare_remainder(folder, timelines, record):
@@ -363,7 +367,7 @@ class SessionRequest(ViewerRequest):
             parent = dict(live_replay(folder), controller_versions=live_session.controller_versions)
         else:
             parent = {}
-        data = dict(parent, setup_url="/", branch_controllers=list(timelines.controllers().values()),
+        data = dict(parent, setup_url="/", branch_controllers=newest_releases(timelines.controllers().values()),
                     alternate_trials=alternatives, trial_variant=key.partition("?trial=")[2],
                     locked_game=bool(live_session and live_session.options["mode"] == "game"
                                      and live_session.process.poll() is None), **metadata)
@@ -437,7 +441,7 @@ class SessionRequest(ViewerRequest):
                 if (action == "save-version" and record and record["status"] == "finished"
                         and record.get("run_mode") == "remainder"):
                     comparison = compare_remainder(self.recording_folder(source), timelines, record)
-                return timelines.finish_draft(key, action, request.get("name"), comparison)
+                return timelines.finish_draft(key, action, request.get("title", request.get("name")), comparison)
             active = self.sessions.active
             live = active and active.process.poll() is None
             if live and active.url != source:
@@ -459,7 +463,7 @@ class SessionRequest(ViewerRequest):
             config_file = folder / "config.json"
             config = json.loads(config_file.read_text()) if config_file.is_file() else {}
             session = active if active and active.url == source else None
-            versions = recorded_versions(folder, session)
+            versions = recorded_versions(folder, session, catalog=self.sessions.catalog)
             if selecting:
                 build = versions.get("build") or {}
                 key = timelines.select_controller(source, request.get("controller"), request.get("team"),
@@ -518,7 +522,8 @@ class SessionRequest(ViewerRequest):
                 log, _ = read_recording(folder) if archive_ready(folder) else live_fork_trace(live_replay(folder))
                 record, created = self.sessions.timelines.create(
                     source, request, log, separate=parse_qs(url.query).get("separate") == ["1"],
-                    recorded=recorded_versions(folder, self.sessions.sessions.get(clip_source.get("match_id"))),
+                    recorded=recorded_versions(folder, self.sessions.sessions.get(clip_source.get("match_id")),
+                                               catalog=self.sessions.catalog),
                     draft=parse_qs(url.query).get("draft") == ["1"],
                 )
                 self.json_response(dict(record, created=created), 201 if created else 200)
@@ -560,9 +565,13 @@ def serve_setup(folder, port, spec):
     sessions.launch_lock = Lock()
     sessions.timelines = DecisionTimelines(sessions.root, webots_path(sessions.spec))
     sessions.timelines.backfill_controller_reports()
+    controllers = sessions.timelines.controllers()
     setup = dict(
         strategies={key: [book.name, book.description] for key, book in PLAYBOOKS.items()},
         controller_catalog=sessions.catalog,
+        controller_order=[release["id"] for release in newest_releases(
+            controllers[key] for key in sessions.catalog["installed"]
+        )],
         passing=PASS_PREFERENCES,
         limit_defaults=GAME_LIMITS,
         timing=sessions.timing,

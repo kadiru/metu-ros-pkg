@@ -13,10 +13,11 @@ const motionControls = createLimitControls(byId("motion-limits"), catalog.limit_
 
 for (const team of teams) {
   const controller = byId(`${team}-controller`);
-  for (const id of installed) {
+  for (const id of catalog.controller_order ?? installed) {
     const { name, version } = releases[id];
     controller.add(new Option(`${name} · v${version}`, id));
   }
+  controller.value = installed[0];
   const strategy = byId(`${team}-strategy`);
   for (const [key, [name]] of Object.entries(catalog.strategies)) {
     strategy.add(new Option(name, key));
@@ -42,12 +43,13 @@ function replayLink(id) {
   return link;
 }
 
-for (const release of Object.values(releases)) {
+for (const id of catalog.controller_order ?? installed) {
+  const release = releases[id];
   const article = document.createElement("article");
   const name = document.createElement("h3");
   name.textContent = `${release.name} · v${release.version}`;
   const trigger = document.createElement("p");
-  trigger.textContent = release.trigger;
+  trigger.textContent = [release.title, release.trigger].filter(Boolean).join(" · ");
   const changes = document.createElement("ul");
   for (const { description } of release.changes) {
     const item = document.createElement("li");

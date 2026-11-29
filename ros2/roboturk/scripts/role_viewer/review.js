@@ -576,12 +576,13 @@ function createMatchReview({
     seek(anchor);
     trigger.focus();
   });
-  function exportMoment(requestChange, targetTeam, anchor = tick) {
+  function exportMoment(requestChange, targetTeam, anchor = tick, baseController) {
     const note = notes.get(anchor);
     openClip({
       tick: anchor,
       time_s: frames[anchor].t,
       team: targetTeam || (note ? note.team : team.value || null),
+      ...(baseController && { baseController }),
       robot: note?.robot ?? selectedRobot(),
       markers: markers.filter((marker) => marker.tick === anchor),
       ...(note?.play && { coaching_play: note.play }),
@@ -590,7 +591,7 @@ function createMatchReview({
   el("review-export").addEventListener("click", () => exportMoment(false));
 
   return {
-    requestChange: (team) => exportMoment(true, team),
+    requestChange: (team, base) => exportMoment(true, team, tick, base),
     update(frame, canCoach, source) {
       tick = frame;
       actions.hidden = !canCoach;

@@ -296,9 +296,10 @@ button.primary:hover { background: #c1eed3; }
 .plan-summary dd { margin: 3px 0 0; color: var(--text); font-size: 12px; font-weight: 650; overflow-wrap: anywhere; }
 .plan-summary [data-plan="mode"] { color: var(--team); }
 .plan-reason { margin: 6px 0 0; color: var(--muted); font-size: 11px; line-height: 1.35; }
-.lineup-roster { --dial-size: 78px; position: relative; margin-top: 8px; }
+.lineup-roster { --dial-size: 117px; position: relative; margin-top: 8px; }
 .roster-scroll { overflow-x: auto; scrollbar-width: thin; scrollbar-color: #526574 transparent; }
-.roster { display: grid; grid-template-columns: repeat(var(--players, 5), minmax(125px, 1fr)); border-top: 1px solid var(--line); }
+.roster { display: grid; grid-template-columns: repeat(var(--players, 5), minmax(var(--card-min, 125px), 1fr)); border-top: 1px solid var(--line); }
+.lineup[data-gauges] .roster { --card-min: calc(var(--dial-size) + 14px); }
 .roster-player { display: grid; grid-row: span var(--roster-rows, 1); grid-template-rows: subgrid; align-items: start; gap: 6px; min-width: 0; padding: 7px 6px 5px; border-inline-start: 1px solid var(--line); }
 .lineup:is([data-details], [data-gauges]) { --roster-rows: 2; }
 .lineup[data-details][data-gauges] { --roster-rows: 3; }

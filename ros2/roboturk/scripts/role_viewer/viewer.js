@@ -638,7 +638,7 @@ function rosterMotion(robot) {
   const dial = document.createElement("canvas");
   const size = 48;
   const pixels = window.devicePixelRatio || 1;
-  dial.width = dial.height = Math.round(78 * pixels);
+  dial.width = dial.height = Math.round(128 * pixels);
   dial.setAttribute("aria-hidden", "true");
   const plot = dial.getContext("2d");
   plot.setTransform(dial.width / size, 0, 0, dial.height / size, 0, 0);
@@ -707,15 +707,33 @@ function motionArrow(plot, x, y, angle, length, tip) {
 
 function drawRosterDial(plot, yaw, vx, vy, omega, maxSpeed, maxTurn) {
   const center = 24;
+  const rim = 20;
   plot.lineWidth = 1;
   plot.strokeStyle = "#526575";
   plot.beginPath();
-  plot.arc(center, center, 20, 0, 2 * Math.PI);
+  plot.arc(center, center, rim, 0, 2 * Math.PI);
   plot.moveTo(13, center);
   plot.lineTo(35, center);
   plot.moveTo(center, 13);
   plot.lineTo(center, 35);
   plot.stroke();
+
+  if (Number.isFinite(yaw)) {
+    const heading = -yaw;
+    const endX = center + rim * Math.cos(heading);
+    const endY = center + rim * Math.sin(heading);
+    plot.lineWidth = 1.25;
+    plot.strokeStyle = "#f0f5fa";
+    plot.setLineDash([.1, 2.6]);
+    plot.beginPath();
+    plot.moveTo(center, center);
+    plot.lineTo(endX, endY);
+    plot.stroke();
+    plot.setLineDash([]);
+    plot.beginPath();
+    motionArrow(plot, endX, endY, heading, 0, 3.8);
+    plot.stroke();
+  }
 
   const speed = Math.hypot(vx, vy);
   if (speed >= .005) {
@@ -741,14 +759,6 @@ function drawRosterDial(plot, yaw, vx, vy, omega, maxSpeed, maxTurn) {
     plot.arc(center, center, radius, start, end, sign < 0);
     motionArrow(plot, center + radius * Math.cos(end), center + radius * Math.sin(end),
       end + sign * Math.PI / 2, 0, tip);
-    plot.stroke();
-  }
-
-  if (Number.isFinite(yaw)) {
-    plot.lineWidth = 1.9;
-    plot.strokeStyle = "#f0f5fa";
-    plot.beginPath();
-    motionArrow(plot, center + 17 * Math.cos(yaw), center - 17 * Math.sin(yaw), -yaw, 6, 3.8);
     plot.stroke();
   }
 }

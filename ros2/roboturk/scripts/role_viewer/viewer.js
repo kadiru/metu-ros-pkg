@@ -27,7 +27,13 @@ const branchControllers = match.branch_controllers ?? [];
 const trialController = byId("trial-controller");
 const tryController = byId("try-controller");
 const requestChangeButton = byId("review-change");
+const coachingWorkspace = byId("coaching-workspace");
+const coachToggle = byId("coach-toggle");
+const controllerEntry = byId("timeline-fork");
+const branchEntry = byId("trial-menu");
+const coachingSections = [...byId("coaching-sections").querySelectorAll("button")];
 const coachExample = byId("load-coach-example");
+let coachingTrigger = null;
 let draftId = null;
 let useCoachExample = false;
 const relayIntent = "B1 shields the ball while turning, passes back to B3, then B1 and B4 move wide for a return pass.";
@@ -236,18 +242,49 @@ function updateClipRange() {
   }
 }
 
-function openMomentClip(anchor, note, requestChange = false) {
-  seek(anchor.tick);
-  clipReview = anchor;
-  clipStart = Math.max(0, frames.findLastIndex((frame) => frame.t <= anchor.time_s - 2));
-  const end = frames.findIndex((frame) => frame.t >= anchor.time_s + 2);
-  clipEnd = end < 0 ? frames.length - 1 : end;
+function showCoachingSection(section, trigger) {
+  if (trigger && !coachingWorkspace.contains(trigger)) coachingTrigger = trigger;
+  coachingWorkspace.hidden = false;
+  coachToggle.setAttribute("aria-expanded", "true");
+  controllerEntry.setAttribute("aria-expanded", String(section === "controller-panel"));
+  branchEntry.setAttribute("aria-expanded", String(section === "branch-tools"));
+  for (const button of coachingSections) {
+    const panel = byId(button.getAttribute("aria-controls"));
+    const active = panel.id === section;
+    button.setAttribute("aria-pressed", String(active));
+    panel.hidden = !active;
+  }
+}
+
+function closeCoaching() {
+  coachingWorkspace.hidden = true;
+  for (const button of [coachToggle, controllerEntry, branchEntry]) button.setAttribute("aria-expanded", "false");
+  (coachingTrigger?.isConnected ? coachingTrigger : coachToggle).focus();
+  coachingTrigger = null;
+}
+
+function showClipForm(requestChange, trigger) {
   requestingChange = requestChange;
+  byId(requestChange ? "coach-request" : "clip-export").append(clipPanel);
+  clipPanel.hidden = false;
+  clipPanel.setAttribute("aria-label", requestChange ? "Coaching request" : "Export a telemetry clip");
+  clipToggle.setAttribute("aria-expanded", String(!requestChange));
   byId("change-fields").hidden = !requestChange;
   changeCreate.hidden = !requestChange || !match.setup_url || location.protocol === "file:";
   clipDownload.textContent = requestChange ? "Download request" : "Download JSON";
   clipDownload.classList.toggle("primary", changeCreate.hidden);
   byId("clip-note-label").textContent = requestChange ? "Desired decision or outcome" : "Observation or suggested play";
+  if (requestChange) showCoachingSection("moment-tools", trigger);
+}
+
+function openMomentClip(anchor, note, requestChange = false) {
+  const trigger = document.activeElement;
+  seek(anchor.tick);
+  clipReview = anchor;
+  clipStart = Math.max(0, frames.findLastIndex((frame) => frame.t <= anchor.time_s - 2));
+  const end = frames.findIndex((frame) => frame.t >= anchor.time_s + 2);
+  clipEnd = end < 0 ? frames.length - 1 : end;
+  showClipForm(requestChange, trigger);
   if (requestChange) {
     const coachingPlay = anchor.coaching_play;
     byId("change-title").value = coachingPlay?.objective?.slice(0, 100) || `Decision at ${replayTime(anchor.time_s)}`;
@@ -262,8 +299,6 @@ function openMomentClip(anchor, note, requestChange = false) {
     updateChangeController();
   }
   clipNote.value = note;
-  clipPanel.hidden = false;
-  clipToggle.setAttribute("aria-expanded", "true");
   updateClipRange();
   clipNote.focus();
 }
@@ -1400,9 +1435,18 @@ forecastToggle.addEventListener("click", () => {
 });
 forecastViewpoint.addEventListener("change", drawField);
 clipToggle.addEventListener("click", () => {
-  clipPanel.hidden = !clipPanel.hidden;
-  clipToggle.setAttribute("aria-expanded", String(!clipPanel.hidden));
-  if (!clipPanel.hidden) updateClipRange();
+  if (!requestingChange && !clipPanel.hidden) {
+    clipPanel.hidden = true;
+    clipToggle.setAttribute("aria-expanded", "false");
+    return;
+  }
+  if (requestingChange) {
+    clipStart = clipEnd = clipReview = null;
+    clipNote.value = "";
+  }
+  showClipForm(false);
+  updateClipRange();
+  byId("clip-mark-start").focus();
 });
 byId("clip-mark-start").addEventListener("click", () => {
   clipStart = frameIndex;
@@ -1429,7 +1473,8 @@ byId("change-team").addEventListener("change", event => {
   updateChangeController();
 });
 byId("controller-toggle").hidden = !branchControllers.length;
-byId("timeline-fork").hidden = !branchControllers.length;
+controllerEntry.hidden = !branchControllers.length;
+byId("branch-toggle").hidden = !match.decision_timeline;
 if (match.setup_url || match.controller_versions || match.legacy_controllers) {
   byId("decision-timelines").hidden = false;
   byId("main-timeline").disabled = !match.active_timeline;
@@ -1437,26 +1482,45 @@ if (match.setup_url || match.controller_versions || match.legacy_controllers) {
 }
 showBranchComparison();
 showCoachingDraft();
+if (match.active_timeline) showCoachingSection("branch-tools");
 
-function showControllerPanel(visible) {
-  const panel = byId("controller-panel");
-  panel.hidden = !visible;
-  byId("controller-toggle").setAttribute("aria-expanded", String(visible));
-  if (visible) {
+function showControllerPanel(trigger) {
+  if (!trialController.options.length) {
     const timeline = match.decision_timeline;
     const team = timeline?.team;
     if (team) byId("trial-team").value = team;
     selectControllerForTeam(trialController, byId("trial-team").value);
     showControllerReport();
-    tryController.disabled = !frames.length;
   }
+  tryController.disabled = !frames.length;
+  showCoachingSection("controller-panel", trigger);
 }
-byId("controller-toggle").addEventListener("click", () => showControllerPanel(byId("controller-panel").hidden));
-byId("timeline-fork").addEventListener("click", () => {
-  if (byId("coach-actions").hidden) byId("coach-toggle").click();
-  showControllerPanel(true);
+controllerEntry.addEventListener("click", () => {
+  showControllerPanel(controllerEntry);
   trialController.focus();
 });
+branchEntry.addEventListener("click", () => {
+  showCoachingSection("branch-tools", branchEntry);
+  byId("branch-toggle").focus();
+});
+coachToggle.addEventListener("click", () => {
+  if (!coachingWorkspace.hidden) {
+    coachingTrigger = coachToggle;
+    closeCoaching();
+    return;
+  }
+  const active = coachingSections.find(button => button.getAttribute("aria-pressed") === "true");
+  showCoachingSection(active.getAttribute("aria-controls"), coachToggle);
+  active.focus();
+});
+byId("close-coaching").addEventListener("click", closeCoaching);
+for (const button of coachingSections) {
+  button.addEventListener("click", () => {
+    const section = button.getAttribute("aria-controls");
+    if (section === "controller-panel") showControllerPanel();
+    else showCoachingSection(section);
+  });
+}
 trialController.addEventListener("change", showControllerReport);
 byId("trial-team").addEventListener("change", event => {
   selectControllerForTeam(trialController, event.target.value);

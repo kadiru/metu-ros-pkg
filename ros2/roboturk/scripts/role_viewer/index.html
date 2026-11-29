@@ -61,13 +61,16 @@
                 </div>
               </details>
             </div>
-            <details id="field-view" class="toolbar-menu">
-              <summary>View</summary>
-              <div class="toolbar-popover field-controls" aria-label="Field visibility">
-                <div class="field-filters" id="field-filters"></div>
-                <div class="focus-controls"><button id="forecast-toggle" type="button" aria-pressed="false" aria-controls="forecast-summary" hidden>1 s forecast</button><button id="solo" type="button" aria-pressed="false">Solo selected</button><button id="show-all" type="button">Show all</button></div>
-              </div>
-            </details>
+            <div class="field-tools">
+              <button id="coach-toggle" class="toolbar-button" type="button" aria-expanded="false" aria-controls="coaching-workspace">Coach</button>
+              <details id="field-view" class="toolbar-menu">
+                <summary>View</summary>
+                <div class="toolbar-popover field-controls" aria-label="Field visibility">
+                  <div class="field-filters" id="field-filters"></div>
+                  <div class="focus-controls"><button id="forecast-toggle" type="button" aria-pressed="false" aria-controls="forecast-summary" hidden>1 s forecast</button><button id="solo" type="button" aria-pressed="false">Solo selected</button><button id="show-all" type="button">Show all</button></div>
+                </div>
+              </details>
+            </div>
           </div>
           <div class="pitch"><canvas id="pitch" aria-label="Recorded robot and ball positions. Select a robot here or in the lineup."></canvas></div>
           <section class="forecast-summary" id="forecast-summary" aria-label="One-second robot forecast" hidden>
@@ -79,20 +82,7 @@
             <div class="replay-status">
               <p id="kick-readout" class="kick-readout"></p>
               <span id="replay-time"></span>
-              <details id="trial-menu" class="toolbar-menu" hidden>
-                <summary>Trials</summary>
-                <div class="toolbar-popover trial-options">
-                  <label id="trial-picker-label" hidden>Compare with<select id="trial-picker"></select></label>
-                  <div class="timeline-actions">
-                    <button id="timeline-reset" type="button">Return to fork</button>
-                    <button id="timeline-run" type="button">Run Webots trial</button>
-                    <button id="timeline-remainder" class="primary" type="button">Replay rest of match</button>
-                    <button id="timeline-use" class="primary" type="button" hidden>Continue with this controller</button>
-                    <button id="timeline-promote" type="button" hidden>Merge &amp; continue</button>
-                  </div>
-                  <span id="timeline-status" role="status"></span>
-                </div>
-              </details>
+              <button id="trial-menu" class="toolbar-button" type="button" aria-expanded="false" aria-controls="branch-tools" hidden>Branches</button>
             </div>
             <section id="decision-timelines" class="decision-timelines" aria-label="Match timelines" hidden>
               <div class="main-timeline-row">
@@ -104,7 +94,7 @@
                   <summary aria-label="Main match controller history" title="Controller history">i</summary>
                   <div class="toolbar-popover controller-history" id="main-controller-history"></div>
                 </details>
-                <button id="timeline-fork" type="button" hidden disabled>Change controller</button>
+                <button id="timeline-fork" type="button" aria-expanded="false" aria-controls="controller-panel" hidden disabled>Change controller</button>
               </div>
               <button id="candidate-timeline" class="timeline-row" type="button" aria-pressed="false" hidden>
                 <span id="candidate-title"></span><span class="timeline-lane candidate-lane" aria-hidden="true"><i></i></span>
@@ -132,6 +122,117 @@
               <button id="clip-toggle" type="button" aria-expanded="false" aria-controls="clip-panel" disabled>Export clip</button>
             </div>
           </div>
+        </section>
+        <div id="clip-export"></div>
+        <section id="coaching-workspace" class="coaching-workspace" aria-labelledby="coaching-title" hidden>
+          <div class="section-heading">
+            <h2 id="coaching-title">Coaching</h2>
+            <button id="close-coaching" class="toolbar-button" type="button" aria-label="Close coaching">Close</button>
+          </div>
+          <div id="coaching-sections" class="coaching-sections" role="group" aria-label="Coaching sections">
+            <button type="button" aria-pressed="true" aria-controls="moment-tools">Moment</button>
+            <button id="controller-toggle" type="button" aria-pressed="false" aria-controls="controller-panel">Controllers</button>
+            <button id="branch-toggle" type="button" aria-pressed="false" aria-controls="branch-tools" hidden>Branches</button>
+          </div>
+          <section id="moment-tools" class="moment-tools" aria-label="Coach a moment">
+            <div class="controller-tools">
+              <button id="review-change" type="button" disabled>Coach this moment</button>
+              <div id="review-actions" class="controller-tools" hidden>
+                <button id="review-note-toggle" type="button" aria-expanded="false" aria-controls="review-note-form">Add note</button>
+                <button id="review-play-toggle" type="button" aria-expanded="false" aria-controls="review-coaching-play">Coach a play</button>
+                <button id="review-export" type="button">Export moment</button>
+              </div>
+            </div>
+            <form id="review-note-form" class="review-note-form" hidden>
+              <label id="review-note-label" for="review-note">Coaching note</label>
+              <textarea id="review-note" rows="2" maxlength="4000" placeholder="What would you ask the team to do here?"></textarea>
+              <details id="review-coaching-play" class="review-coaching-play">
+                <summary>Coordinated play</summary>
+                <div class="review-play-fields">
+                  <label>Team<select id="review-play-team"><option value="blue">Blue</option><option value="yellow">Yellow</option></select></label>
+                  <label>Play objective<input id="review-play-objective" type="text" maxlength="200" placeholder="e.g. Play around the interceptor"></label>
+                </div>
+                <fieldset>
+                  <legend>Choose two to five teammates</legend>
+                  <p class="review-play-hint">Each robot shows its role at this moment. Give it an action for your proposed play.</p>
+                  <div id="review-play-players"></div>
+                </fieldset>
+              </details>
+              <div class="review-note-actions"><button type="submit">Save note</button><button id="review-note-cancel" type="button">Cancel</button></div>
+            </form>
+            <p id="review-status" class="review-status" role="status" hidden></p>
+            <div id="coach-request">
+              <section id="clip-panel" class="clip-panel" aria-label="Export a telemetry clip" hidden>
+                <div class="clip-marks">
+                  <button id="clip-mark-start" type="button">Mark start</button><output id="clip-start">—</output>
+                  <button id="clip-mark-end" type="button">Mark end</button><output id="clip-end">—</output>
+                </div>
+                <div id="change-fields" class="change-fields" hidden>
+                  <div class="coach-anchor"><h3>Coach this moment</h3><span id="change-moment" class="label"></span></div>
+                  <label>Team<select id="change-team"><option value="blue">Blue</option><option value="yellow">Yellow</option></select></label>
+                  <div id="change-controller-fields" class="change-fields" hidden>
+                    <label>Base controller<select id="change-controller"></select></label>
+                    <p id="change-controller-dates" class="label" hidden></p>
+                  </div>
+                  <button id="load-coach-example" type="button" hidden>Use B1 pass example</button>
+                  <label>Change title<input id="change-title" type="text" maxlength="100" placeholder="Choose a safer outlet under pressure"></label>
+                  <label>What did you observe?<textarea id="change-observed" rows="2" maxlength="4000" placeholder="Describe what happened at this moment."></textarea></label>
+                  <label>How should we test it?<textarea id="change-acceptance" rows="2" maxlength="4000" placeholder="Compare clean receptions and possession against the same opponent."></textarea></label>
+                </div>
+                <label id="clip-note-label" for="clip-note" class="label">Observation or suggested play</label>
+                <textarea id="clip-note" rows="2" maxlength="4000" placeholder="B1 could secure the pass, then chip to B3."></textarea>
+                <div class="clip-actions">
+                  <button id="clip-download" class="primary" type="button" disabled>Download JSON</button>
+                  <button id="change-create" class="primary" type="button" hidden disabled>Create draft</button>
+                  <p id="clip-status" role="status"></p>
+                </div>
+              </section>
+            </div>
+          </section>
+          <section id="controller-panel" class="controller-panel" aria-labelledby="controller-toggle" hidden>
+            <div class="controller-fields">
+              <label>Team<select id="trial-team"><option value="blue">Blue</option><option value="yellow">Yellow</option></select></label>
+              <label>Saved controller<select id="trial-controller"></select></label>
+            </div>
+            <details id="release-history" class="release-history">
+              <summary>Controller history</summary>
+              <article id="controller-report" class="controller-report"></article>
+            </details>
+            <div class="controller-tools">
+              <button id="try-controller" class="primary" type="button" disabled>Replay rest of match</button>
+              <button id="branch-current" type="button" disabled>New draft</button>
+            </div>
+            <p id="controller-status" class="label" role="status"></p>
+          </section>
+          <section id="branch-tools" class="branch-tools" aria-labelledby="branch-toggle" hidden>
+            <div class="trial-options">
+              <label id="trial-picker-label" hidden>Branch<select id="trial-picker"></select></label>
+              <div class="timeline-actions">
+                <button id="timeline-reset" type="button">Return to fork</button>
+                <button id="timeline-run" type="button">Run Webots trial</button>
+                <button id="timeline-remainder" class="primary" type="button">Replay rest of match</button>
+                <button id="timeline-use" class="primary" type="button" hidden>Continue with this controller</button>
+                <button id="timeline-promote" type="button" hidden>Merge &amp; continue</button>
+              </div>
+              <span id="timeline-status" role="status"></span>
+            </div>
+            <section id="coach-draft" class="coach-draft" aria-label="Coaching draft" hidden>
+              <div class="controller-tools"><h3 id="draft-title">Coaching draft</h3><span id="draft-moment" class="label"></span></div>
+              <p id="draft-parent" class="label"></p>
+              <ul id="draft-summary"></ul>
+              <details id="draft-files" hidden><summary>Changed files</summary><ul id="draft-file-list"></ul></details>
+              <div class="controller-tools">
+                <button id="draft-replay" class="primary" type="button">Replay draft</button>
+                <button id="draft-discard" type="button">Discard draft</button>
+                <button id="draft-copy" type="button">Copy workspace path</button>
+              </div>
+              <form id="draft-publish" hidden>
+                <label>Change title<input id="draft-change-title" required maxlength="100" type="text"></label>
+                <button id="draft-save" class="primary" type="submit">Save version</button>
+              </form>
+              <p id="draft-feedback" class="label" role="status"></p>
+            </section>
+          </section>
         </section>
         <details id="branch-comparison" class="branch-comparison" hidden>
           <summary id="comparison-summary">Compare match stats</summary>
@@ -176,24 +277,7 @@
         <div class="section-heading">
           <h2 id="events-title">Match events</h2>
           <span id="event-position" class="label"></span>
-          <button id="coach-toggle" class="toolbar-button" type="button" aria-expanded="false" aria-controls="coach-actions">Coach</button>
         </div>
-        <section id="coach-draft" class="coach-draft" aria-label="Coaching draft" hidden>
-          <div class="controller-tools"><h3 id="draft-title">Coaching draft</h3><span id="draft-moment" class="label"></span></div>
-          <p id="draft-parent" class="label"></p>
-          <ul id="draft-summary"></ul>
-          <details id="draft-files" hidden><summary>Changed files</summary><ul id="draft-file-list"></ul></details>
-          <div class="controller-tools">
-            <button id="draft-replay" class="primary" type="button">Replay draft</button>
-            <button id="draft-discard" type="button">Discard draft</button>
-            <button id="draft-copy" type="button">Copy workspace path</button>
-          </div>
-          <form id="draft-publish" hidden>
-            <label>Change title<input id="draft-change-title" required maxlength="100" type="text"></label>
-            <button id="draft-save" class="primary" type="submit">Save version</button>
-          </form>
-          <p id="draft-feedback" class="label" role="status"></p>
-        </section>
         <div class="review-panel">
           <div class="review-controls">
             <input id="review-search" type="search" aria-label="Search events" placeholder="Search events">
@@ -213,76 +297,7 @@
             </fieldset>
             <select id="review-moment" aria-label="Jump to a marked moment"></select>
           </div>
-          <div id="coach-actions" class="coach-actions" hidden>
-            <div id="review-actions" hidden>
-              <button id="review-note-toggle" type="button" aria-expanded="false" aria-controls="review-note-form">Add note</button>
-              <button id="review-play-toggle" type="button" aria-expanded="false" aria-controls="review-coaching-play">Coach a play</button>
-              <button id="review-export" type="button">Export moment</button>
-            </div>
-            <div>
-              <button id="controller-toggle" type="button" aria-expanded="false" aria-controls="controller-panel">Controllers</button>
-              <button id="review-change" type="button" disabled>Coach this moment</button>
-            </div>
-            <section id="controller-panel" class="controller-panel" aria-label="Controller library" hidden>
-              <div class="controller-fields">
-                <label>Team<select id="trial-team"><option value="blue">Blue</option><option value="yellow">Yellow</option></select></label>
-                <label>Saved controller<select id="trial-controller"></select></label>
-              </div>
-              <details id="release-history" class="release-history">
-                <summary>Controller history</summary>
-                <article id="controller-report" class="controller-report"></article>
-              </details>
-              <div class="controller-tools">
-                <button id="try-controller" class="primary" type="button" disabled>Replay rest of match</button>
-                <button id="branch-current" type="button" disabled>New draft</button>
-              </div>
-              <p id="controller-status" class="label" role="status"></p>
-            </section>
-          </div>
-          <form id="review-note-form" class="review-note-form" hidden>
-            <label id="review-note-label" for="review-note">Coaching note</label>
-            <textarea id="review-note" rows="2" maxlength="4000" placeholder="What would you ask the team to do here?"></textarea>
-            <details id="review-coaching-play" class="review-coaching-play">
-              <summary>Coordinated play</summary>
-              <div class="review-play-fields">
-                <label>Team<select id="review-play-team"><option value="blue">Blue</option><option value="yellow">Yellow</option></select></label>
-                <label>Play objective<input id="review-play-objective" type="text" maxlength="200" placeholder="e.g. Play around the interceptor"></label>
-              </div>
-              <fieldset>
-                <legend>Choose two to five teammates</legend>
-                <p class="review-play-hint">Each robot shows its role at this moment. Give it an action for your proposed play.</p>
-                <div id="review-play-players"></div>
-              </fieldset>
-            </details>
-            <div class="review-note-actions"><button type="submit">Save note</button><button id="review-note-cancel" type="button">Cancel</button></div>
-          </form>
-          <p id="review-status" class="review-status" role="status" hidden></p>
         </div>
-        <section id="clip-panel" class="clip-panel" aria-label="Export a telemetry clip" hidden>
-          <div class="clip-marks">
-            <button id="clip-mark-start" type="button">Mark start</button><output id="clip-start">—</output>
-            <button id="clip-mark-end" type="button">Mark end</button><output id="clip-end">—</output>
-          </div>
-          <div id="change-fields" class="change-fields" hidden>
-            <div class="coach-anchor"><h3>Coach this moment</h3><span id="change-moment" class="label"></span></div>
-            <label>Team<select id="change-team"><option value="blue">Blue</option><option value="yellow">Yellow</option></select></label>
-            <div id="change-controller-fields" class="change-fields" hidden>
-              <label>Base controller<select id="change-controller"></select></label>
-              <p id="change-controller-dates" class="label" hidden></p>
-            </div>
-            <button id="load-coach-example" type="button" hidden>Use B1 pass example</button>
-            <label>Change title<input id="change-title" type="text" maxlength="100" placeholder="Choose a safer outlet under pressure"></label>
-            <label>What did you observe?<textarea id="change-observed" rows="2" maxlength="4000" placeholder="Describe what happened at this moment."></textarea></label>
-            <label>How should we test it?<textarea id="change-acceptance" rows="2" maxlength="4000" placeholder="Compare clean receptions and possession against the same opponent."></textarea></label>
-          </div>
-          <label id="clip-note-label" for="clip-note" class="label">Observation or suggested play</label>
-          <textarea id="clip-note" rows="2" maxlength="4000" placeholder="B1 could secure the pass, then chip to B3."></textarea>
-          <div class="clip-actions">
-            <button id="clip-download" class="primary" type="button" disabled>Download JSON</button>
-            <button id="change-create" class="primary" type="button" hidden disabled>Create draft</button>
-            <p id="clip-status" role="status"></p>
-          </div>
-        </section>
         <div class="event-scroll" id="event-scroll" tabindex="0" aria-label="Match events, newest first">
           <ol id="event-track" class="event-track" reversed></ol>
           <p id="event-empty" class="event-empty">Waiting for the first match event.</p>

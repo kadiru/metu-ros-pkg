@@ -800,6 +800,7 @@ function initializeTeams() {
     const plan = byId(`${team}-plan`);
     plan.append(byId("team-plan-template").content.cloneNode(true));
     plan.querySelector(".lineup-team").textContent = label;
+    plan.querySelector(".gauge-info summary").setAttribute("aria-label", `${label} motion gauge legend`);
     const scroll = plan.querySelector(".roster-scroll");
     const roster = plan.querySelector(".roster");
     const overlay = plan.querySelector(".team-overlay");
@@ -1426,7 +1427,7 @@ playbackRateSelect.addEventListener("change", () => {
   playbackRate = Number(playbackRateSelect.value);
 });
 
-const openMenus = ".toolbar-menu[open], #field-info[open], #motion-settings[open]";
+const openMenus = ".toolbar-menu[open], #field-info[open], .gauge-info[open], #motion-settings[open]";
 document.addEventListener("click", (event) => {
   for (const menu of document.querySelectorAll(openMenus)) {
     if (!menu.contains(event.target)) menu.open = false;

@@ -120,10 +120,10 @@ h3 { margin-bottom: 5px; font-size: 12px; font-weight: 650; color: var(--muted);
 .board-heading { position: relative; }
 .field-heading { display: flex; flex: none; align-items: center; gap: 6px; }
 .field-tools { display: flex; align-items: center; gap: 6px; }
-.field-info summary { display: grid; place-items: center; width: 25px; height: 25px; border-radius: 50%; cursor: pointer; }
-.field-info summary::-webkit-details-marker { display: none; }
-.field-info summary span { display: grid; place-items: center; width: 17px; height: 17px; border: 1px solid currentColor; border-radius: 50%; color: var(--muted); font-size: 11px; font-weight: 700; line-height: 1; }
-.field-info summary:hover span, .field-info[open] summary span { color: var(--mint); }
+:is(.field-info, .gauge-info) summary { display: grid; place-items: center; width: 25px; height: 25px; border-radius: 50%; cursor: pointer; }
+:is(.field-info, .gauge-info) summary::-webkit-details-marker { display: none; }
+:is(.field-info, .gauge-info) summary span { display: grid; place-items: center; width: 17px; height: 17px; border: 1px solid currentColor; border-radius: 50%; color: var(--muted); font-size: 11px; font-weight: 700; line-height: 1; }
+:is(.field-info, .gauge-info) summary:hover span, :is(.field-info, .gauge-info)[open] summary span { color: var(--mint); }
 .toolbar-menu { position: relative; }
 .toolbar-menu > summary, button.toolbar-button {
   display: inline-flex; align-items: center; gap: 6px; min-height: 27px; padding: 3px 8px;
@@ -296,13 +296,14 @@ button.primary:hover { background: #c1eed3; }
 .plan-summary dd { margin: 3px 0 0; color: var(--text); font-size: 12px; font-weight: 650; overflow-wrap: anywhere; }
 .plan-summary [data-plan="mode"] { color: var(--team); }
 .plan-reason { margin: 6px 0 0; color: var(--muted); font-size: 11px; line-height: 1.35; }
-.roster-scroll { margin-top: 8px; overflow-x: auto; scrollbar-width: thin; scrollbar-color: #526574 transparent; }
+.lineup-roster { --dial-size: 78px; position: relative; margin-top: 8px; }
+.roster-scroll { overflow-x: auto; scrollbar-width: thin; scrollbar-color: #526574 transparent; }
 .roster { display: grid; grid-template-columns: repeat(var(--players, 5), minmax(125px, 1fr)); border-top: 1px solid var(--line); }
 .roster-player { display: grid; grid-row: span var(--roster-rows, 1); grid-template-rows: subgrid; align-items: start; gap: 6px; min-width: 0; padding: 7px 6px 5px; border-inline-start: 1px solid var(--line); }
 .lineup:is([data-details], [data-gauges]) { --roster-rows: 2; }
 .lineup[data-details][data-gauges] { --roster-rows: 3; }
 .lineup:not([data-details]) :is(.roster-detail, .plan-reason) { display: none; }
-.lineup:not([data-gauges]) .robot-motion { display: none; }
+.lineup:not([data-gauges]) :is(.robot-motion, .gauge-info) { display: none; }
 .roster-player:first-child { border-inline-start: 0; padding-inline-start: 1px; }
 .roster-player[data-linked] { background: color-mix(in srgb, var(--team) 12%, transparent); box-shadow: inset 0 2px var(--team); }
 .roster-head { display: grid; grid-template-columns: max-content minmax(0, 1fr); align-content: start; align-items: start; gap: 2px 6px; }
@@ -311,12 +312,12 @@ button.primary:hover { background: #c1eed3; }
 .roster-id[aria-current="true"] { box-shadow: inset 0 -2px var(--team); }
 .robot-motion, .roster-detail { padding-top: 5px; border-top: 1px solid var(--line); }
 .robot-motion { display: grid; justify-items: center; gap: 3px; }
-.robot-motion canvas { display: block; width: min(100%, 78px); height: auto; aspect-ratio: 1; }
+.robot-motion canvas { display: block; width: min(100%, var(--dial-size)); height: auto; aspect-ratio: 1; }
 .motion-readings { display: flex; gap: 9px; font-size: 11px; font-weight: 650; line-height: 1.1; font-variant-numeric: tabular-nums; }
-.roster-motion-key { display: none; justify-content: flex-end; flex-wrap: wrap; gap: 2px 11px; color: var(--muted); font-size: 11px; }
-.lineups:has(.lineup[data-gauges]) .roster-motion-key { display: flex; }
-.roster-motion-key small { font-size: 10px; }
-.roster-motion-key b { font-size: 13px; }
+.gauge-info { position: absolute; inset: auto 2px var(--dial-size) auto; }
+.gauge-key { inset: auto 0 calc(100% + 4px) auto; display: grid; grid-template-columns: auto minmax(0, 1fr); align-items: baseline; gap: 4px 9px; width: min(220px, calc(100vw - 62px)); margin: 0; color: var(--text); font-size: 11px; }
+.gauge-key dt { font-weight: 650; }
+.gauge-key dd { margin: 0; color: var(--muted); }
 .heading-key { color: var(--text); }
 .travel-key, .motion-travel { color: var(--mint); }
 .turn-key, .motion-turn { color: #e7b5fb; }

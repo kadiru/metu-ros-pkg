@@ -240,11 +240,6 @@
           <p class="label" id="comparison-context"></p>
         </details>
         <section class="lineups" aria-label="Team decisions and assignments">
-          <div class="roster-motion-key" aria-label="Robot motion legend" title="Arrows follow the field view. Travel length and turn span grow with speed up to the team's limits. Older replays can estimate motion from the recorded poses.">
-            <span><b class="heading-key" aria-hidden="true">▸</b> Heading</span>
-            <span><b class="travel-key" aria-hidden="true">→</b> Travel <small>m/s</small></span>
-            <span><b class="turn-key" aria-hidden="true">↺</b> Turn <small>rad/s</small></span>
-          </div>
           <section id="blue-plan" class="lineup blue" aria-label="Blue team decisions"></section>
           <section id="yellow-plan" class="lineup yellow" aria-label="Yellow team decisions"></section>
         </section>
@@ -264,8 +259,21 @@
             <div><dt>Current step</dt><dd data-plan="step">—</dd></div>
           </dl>
           <p class="plan-reason" hidden></p>
-          <div class="roster-scroll" tabindex="0">
-            <div class="roster"></div>
+          <div class="lineup-roster">
+            <div class="roster-scroll" tabindex="0">
+              <div class="roster"></div>
+            </div>
+            <details class="gauge-info">
+              <summary aria-label="Motion gauge legend"><span aria-hidden="true">i</span></summary>
+              <dl class="toolbar-popover gauge-key">
+                <dt><b class="heading-key" aria-hidden="true">▸</b> Heading</dt>
+                <dd>Where the robot faces</dd>
+                <dt><b class="travel-key" aria-hidden="true">→</b> Travel</dt>
+                <dd>Direction and speed in m/s</dd>
+                <dt><b class="turn-key" aria-hidden="true">↺</b> Turn</dt>
+                <dd>Direction and rate in rad/s</dd>
+              </dl>
+            </details>
           </div>
         </template>
       </div>

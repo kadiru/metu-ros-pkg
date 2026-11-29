@@ -246,7 +246,8 @@ function openMomentClip(anchor, note, requestChange = false) {
   if (requestChange) {
     const coachingPlay = anchor.coaching_play;
     byId("change-title").value = coachingPlay?.objective?.slice(0, 100) || `Decision at ${replayTime(anchor.time_s)}`;
-    byId("change-team").value = coachingPlay?.team || anchor.team || keys[anchor.robot]?.[0] || "blue";
+    byId("change-team").value = anchor.team || coachingPlay?.team || keys[anchor.robot]?.[0] || "blue";
+    byId("change-observed").value = (anchor.markers ?? []).map(marker => marker.label).filter(Boolean).join(" · ").slice(0, 4000);
     byId("change-acceptance").value = "";
     byId("change-controller-fields").hidden = changeCreate.hidden;
     byId("change-controller-name").value = "";
@@ -305,10 +306,11 @@ function decisionRequest(clip) {
     format: "roboturk.decision_change_request.v1",
     title: byId("change-title").value.trim(),
     team: byId("change-team").value,
+    observation: byId("change-observed").value.trim(),
     intent: clip.note,
     acceptance: byId("change-acceptance").value.trim(),
-    ...(changeController.value ? { controller_base: changeController.value }
-      : { controller_name: byId("change-controller-name").value.trim() }),
+    ...(changeController.value && { controller_base: changeController.value }),
+    controller_name: byId("change-controller-name").value.trim(),
     evidence: clip,
   };
 }
@@ -318,27 +320,34 @@ function controllerDate(value) {
 }
 
 function controllerOption(release) {
-  return `${release.name} · v${release.version} · Created ${controllerDate(release.created_at)} · Updated ${controllerDate(release.updated_at)}`;
+  return `${controllerName(release)} · Created ${controllerDate(release.created_at)} · Updated ${controllerDate(release.updated_at)}`;
 }
 
-function showControllerReport() {
-  const release = branchControllers.find(item => item.id === trialController.value);
-  const box = byId("controller-report");
-  box.replaceChildren();
-  if (!release) return;
-  const report = release.report || {};
+function controllerName(release) {
+  if (!release) return "Controller unrecorded";
+  return release.version ? `${release.name} · v${release.version}` : release.name;
+}
+
+function mainController(team) {
+  const release = match.controller_versions?.teams?.[team] ?? match.legacy_controllers?.[team];
+  const saved = branchControllers.find(item => item.id === release?.id);
+  return saved ? { ...release, ...saved } : release;
+}
+
+function appendControllerReport(box, release) {
+  const report = release.report ?? release;
   function line(tag, text) {
     const node = document.createElement(tag);
     node.textContent = text;
     box.append(node);
     return node;
   }
-  line("h3", `${release.name} · v${release.version}`);
+  line("h3", controllerName(release));
   line("p", `Created ${controllerDate(release.created_at)} · Updated ${controllerDate(release.updated_at)}`).className = "label";
   if (release.commit) line("p", `Build ${release.commit.slice(0, 12)}`).className = "label";
   if (report.trigger) line("h4", report.trigger);
   if (report.description) line("p", report.description);
-  for (const [heading, items] of [["What changed", report.changes], ["Dependencies", report.depends_on]]) {
+  for (const [heading, items] of [["Observed", report.observations], ["What changed", report.changes], ["Dependencies", report.depends_on]]) {
     if (!items?.length) continue;
     line("h4", heading);
     const list = line("ul", "");
@@ -360,15 +369,80 @@ function showControllerReport() {
   }
 }
 
+function showControllerHistory(box, release) {
+  box.replaceChildren();
+  const visited = new Set();
+  while (release && !visited.has(release.id)) {
+    visited.add(release.id);
+    const card = document.createElement("article");
+    card.className = "controller-report";
+    box.append(card);
+    appendControllerReport(card, release);
+    release = branchControllers.find(item => item.id === (release.parent_id ?? release.parent));
+  }
+}
+
+function showControllerReport() {
+  const release = branchControllers.find(item => item.id === trialController.value);
+  showControllerHistory(byId("controller-report"), release);
+}
+
+function showMainHistory() {
+  const releases = Object.keys(teams).map(mainController);
+  const [blue, yellow] = releases.map(controllerName);
+  const names = blue === yellow ? `Both teams · ${blue}` : `Blue · ${blue}  /  Yellow · ${yellow}`;
+  const label = byId("main-controller-label");
+  label.textContent = names;
+  label.title = names;
+  const history = byId("main-controller-history");
+  const headings = blue === yellow && releases[0]?.id === releases[1]?.id
+    ? [["Both teams", releases[0]]] : [["Blue", releases[0]], ["Yellow", releases[1]]];
+  for (const [team, release] of headings) {
+    const heading = document.createElement("strong");
+    const body = document.createElement("div");
+    heading.textContent = team;
+    history.append(heading, body);
+    if (release) showControllerHistory(body, release);
+    else body.textContent = "Controller history unavailable for this recording.";
+  }
+}
+
+function showBranchComparison() {
+  const comparison = match.branch_comparison;
+  if (!comparison) return;
+  const { main, branch } = comparison;
+  const score = (result) => result ? result.score.join("–") : "pending";
+  byId("comparison-summary").textContent = `Compare match stats · Main ${score(main)} / Branch ${score(branch)}`;
+  const table = byId("comparison-stats");
+  const pass = (stats) => stats ? `${stats.completed}/${stats.passes}` : "—";
+  const rows = [["Team", "Goals · Main / Branch", "Passes · Main / Branch", "Shots · Main / Branch"]];
+  for (const [color, { label }] of Object.entries(teams)) {
+    const original = main?.teams[color], alternative = branch.teams[color];
+    rows.push([label, `${original?.goals ?? "—"} / ${alternative.goals}`,
+      `${pass(original)} / ${pass(alternative)}`, `${original?.shots ?? "—"} / ${alternative.shots}`]);
+  }
+  rows.forEach((cells, index) => {
+    const row = table.insertRow();
+    cells.forEach((value, column) => {
+      const cell = document.createElement(index === 0 || column === 0 ? "th" : "td");
+      if (cell.tagName === "TH") cell.scope = index === 0 ? "col" : "row";
+      cell.textContent = value;
+      row.append(cell);
+    });
+  });
+  byId("comparison-context").textContent = `After ${replayTime(match.decision_timeline.fork_time, 2)}. Passes are completed/attempted. The branch uses reconstructed state and local restarts.`;
+  byId("branch-comparison").hidden = false;
+}
+
 async function startControllerTrial() {
   pause();
   tryController.disabled = true;
   const status = byId("controller-status");
-  status.textContent = "Preparing Webots trial…";
+  status.textContent = "Preparing the rest of the match in Webots…";
   try {
     const response = await fetch("timeline", {
       method: "POST", headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ action: "try-controller", controller: trialController.value,
+      body: JSON.stringify({ action: "try-controller", controller: trialController.value, remainder: true,
         team: byId("trial-team").value, tick: Math.min(frameIndex, match.decision_timeline?.parent_last ?? frameIndex) }),
     });
     const result = await response.json();
@@ -381,11 +455,11 @@ async function startControllerTrial() {
 }
 
 function updateChangeController() {
-  const chosen = branchControllers.find(release => release.id === changeController.value);
-  byId("change-controller-name-label").hidden = Boolean(chosen);
+  const chosen = branchControllers.find(release => release.id === changeController.value)
+    ?? mainController(byId("change-team").value);
   const dates = byId("change-controller-dates");
   dates.hidden = !chosen;
-  if (chosen) dates.textContent = `Created ${controllerDate(chosen.created_at)} · Updated ${controllerDate(chosen.updated_at)}`;
+  if (chosen) dates.textContent = controllerOption(chosen);
 }
 
 function downloadClip() {
@@ -888,9 +962,11 @@ function render() {
   scrub.setAttribute("aria-valuetext", `${replayTime(frame.t)} elapsed`);
   review.update(frameIndex, !livePage || (!following || finished) && !matchFailed, sourceHeader);
   requestChangeButton.disabled = false;
+  byId("timeline-fork").disabled = false;
+  byId("branch-current").disabled = false;
   if (openCoaching && (!livePage || requestedFrame === null)) {
     openCoaching = false;
-    review.requestChange();
+    review.requestChange(replayQuery.get("team"));
   }
   updateLineup(frame);
   drawField();
@@ -1265,12 +1341,21 @@ for (const release of branchControllers) {
   trialController.add(new Option(controllerOption(release), release.id));
 }
 changeController.addEventListener("change", updateChangeController);
+byId("change-team").addEventListener("change", updateChangeController);
 byId("controller-toggle").hidden = !branchControllers.length;
-byId("controller-toggle").addEventListener("click", () => {
+byId("timeline-fork").hidden = !branchControllers.length;
+if (match.setup_url || match.controller_versions || match.legacy_controllers) {
+  byId("decision-timelines").hidden = false;
+  byId("main-timeline").disabled = !match.active_timeline;
+  showMainHistory();
+}
+showBranchComparison();
+
+function showControllerPanel(visible) {
   const panel = byId("controller-panel");
-  panel.hidden = !panel.hidden;
-  byId("controller-toggle").setAttribute("aria-expanded", String(!panel.hidden));
-  if (!panel.hidden) {
+  panel.hidden = !visible;
+  byId("controller-toggle").setAttribute("aria-expanded", String(visible));
+  if (visible) {
     const timeline = match.decision_timeline;
     const team = timeline?.team;
     if (team) byId("trial-team").value = team;
@@ -1280,13 +1365,21 @@ byId("controller-toggle").addEventListener("click", () => {
     showControllerReport();
     tryController.disabled = !frames.length;
   }
+}
+byId("controller-toggle").addEventListener("click", () => showControllerPanel(byId("controller-panel").hidden));
+byId("timeline-fork").addEventListener("click", () => {
+  if (byId("coach-actions").hidden) byId("coach-toggle").click();
+  showControllerPanel(true);
+  trialController.focus();
 });
 trialController.addEventListener("change", showControllerReport);
 tryController.addEventListener("click", startControllerTrial);
-requestChangeButton.addEventListener("click", () => {
-  if (match.active_timeline) timelineControls.requestFromMain();
-  else review.requestChange();
-});
+function requestChange(team) {
+  if (match.active_timeline) timelineControls.requestFromMain(team);
+  else review.requestChange(team);
+}
+requestChangeButton.addEventListener("click", () => requestChange());
+byId("branch-current").addEventListener("click", () => requestChange(byId("trial-team").value));
 for (const field of [byId("change-title"), clipNote]) field.addEventListener("input", updateClipRange);
 previousButton.addEventListener("click", () => review.jump(-1));
 nextButton.addEventListener("click", () => review.jump(1));

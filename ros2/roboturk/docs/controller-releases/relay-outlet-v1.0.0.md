@@ -33,3 +33,15 @@ flowchart LR
 Both Webots trials reconstructed the same recorded start and kept Yellow’s controller fixed. The return used the usual pass scorer after the relay window ended. One opening establishes that the sequence is possible.
 
 [Open the original moment in local Hoca](http://127.0.0.1:54163/matches/9cda44b067a3/?frame=92&robot=B1) · [Watch the tested branch in local Hoca](http://127.0.0.1:54163/matches/9cda44b067a3/?timeline=branch&frame=144&robot=B3)
+
+### The rest of the match
+
+The two full Webots replays started at the same fork and played 27.16 seconds of the first half and 30 seconds of the second. They carried the score through halftime and switched ends. Both used local restarts. The original match used the official referee.
+
+| Replay | Final score, Blue–Yellow | Blue passes completed / attempted | Blue shots |
+|---|---:|---:|---:|
+| Original recording | 0–3 | 3 / 7 | 0 |
+| Team-wide assignment from the reconstructed state | 2–0 | 6 / 8 | 2 |
+| Relay Outlet from the reconstructed state | 0–0 | 10 / 14 | 0 |
+
+[Relay Outlet full replay](http://127.0.0.1:54163/matches/9cda44b067a3/?frame=92&robot=B1&trial=0fcc2718c0d8&timeline=branch) · [Team-wide full replay](http://127.0.0.1:54163/matches/9cda44b067a3/?frame=92&robot=B1&trial=b9cda93afe75&timeline=branch)

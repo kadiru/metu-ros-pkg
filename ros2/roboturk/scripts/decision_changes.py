@@ -37,9 +37,10 @@ def validate_request(value):
         raise ValueError("Keep the controller name within 100 characters.")
     if parent is not None and (not isinstance(parent, str) or not 0 < len(parent) <= 160):
         raise ValueError("Choose a controller version to build on.")
-    checks = value.get("acceptance", "")
-    if not isinstance(checks, str) or len(checks) > 4000:
-        raise ValueError("Keep the acceptance criteria within 4,000 characters.")
+    for field in ("acceptance", "observation"):
+        entry = value.get(field, "")
+        if not isinstance(entry, str) or len(entry) > 4000:
+            raise ValueError("Keep the observation and test notes within 4,000 characters each.")
     clip = value.get("evidence")
     if not isinstance(clip, dict) or clip.get("format") != "roboturk.telemetry_clip.v1":
         raise ValueError("Include a telemetry clip as evidence.")

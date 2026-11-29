@@ -17,6 +17,7 @@ from uuid import uuid4
 
 from controller_versions import load_catalog, match_releases, source_build
 from decision_changes import STACK, checkout, create_candidate, git, validate_request
+from match_remainder import remainder_periods
 from roboturk.five_roles import CFG
 
 
@@ -93,7 +94,7 @@ def branch_replay(parent, timeline, trial=None, *, streaming=False):
         if parent["keys"] != trial["keys"] or parent["dt"] != trial["dt"]:
             raise ValueError("The Webots trial uses a different replay format.")
         for frame in trial["frames"]:
-            stage = (
+            stage = frame.get("stage") if timeline.get("run_mode") == "remainder" else (
                 "Continued match"
                 if timeline.get("promoted") and frame["t"] >= TRIAL_SECONDS
                 else "Branch trial"
@@ -101,6 +102,8 @@ def branch_replay(parent, timeline, trial=None, *, streaming=False):
             frames.append(dict(frame, t=round(origin["t"] + frame["t"], 6), stage=stage))
         positions.extend(trial["positions"])
         for index, label, kind, team, *extra in trial["events"]:
+            if index == 0 and kind == "period" and label == origin.get("stage"):
+                continue
             if extra and extra[0]:
                 extra = [
                     extra[0]
@@ -172,6 +175,7 @@ class DecisionTimelines:
                     implementation=release["implementation"],
                     created_at=date,
                     updated_at=date,
+                    parent_id=release.get("parent"),
                     report={key: release[key] for key in ("description", "trigger", "changes", "depends_on")},
                 )
         saved = {}
@@ -182,7 +186,8 @@ class DecisionTimelines:
         return self.installed_controllers | saved
 
     def backfill_controller_reports(self):
-        legacy = {key for key, item in self.controllers().items() if item.get("commit") and "report" not in item}
+        legacy = {key for key, item in self.controllers().items()
+                  if item.get("commit") and "observations" not in item.get("report", {})}
         if not legacy:
             return
         for path in (*self.root.glob("*/timeline.json"), *self.root.glob("*/alternatives/*/timeline.json")):
@@ -210,6 +215,7 @@ class DecisionTimelines:
             return
         request_file = manifest_path.with_name("request.json")
         request = json.loads(request_file.read_text()) if request_file.is_file() else {}
+        evidence = request.get("evidence", {})
         plan = manifest["change_plan"]
         source, _, variant = record["source"].partition("?trial=")
         replay_url = f"{source}?timeline=branch&frame={record['fork_tick']}"
@@ -218,6 +224,11 @@ class DecisionTimelines:
         report = {
             "trigger": request.get("title", record["title"]),
             "description": request.get("intent", ""),
+            "observations": [request["observation"]] if request.get("observation") else [
+                event["label"] for event in evidence.get("events", [])
+                if isinstance(event, dict) and event.get("tick") == record["fork_tick"]
+                and isinstance(event.get("label"), str) and event["label"]
+            ],
             "changes": plan["changes"], "depends_on": plan["dependencies"],
             "source_url": f"{source}?frame={record['fork_tick']}", "replay_url": replay_url,
             "comparisons": manifest.get("comparisons", []),
@@ -241,6 +252,7 @@ class DecisionTimelines:
         pending.replace(path)
         changes = "\n".join(f"- {change}" for change in report["changes"])
         dependencies = "\n".join(f"- {item}" for item in report["depends_on"])
+        observed = "\n".join(f"- {item}" for item in report["observations"])
         note = path.with_suffix(".md")
         draft = note.with_suffix(".md.tmp")
         draft.write_text(
@@ -248,6 +260,7 @@ class DecisionTimelines:
             f"Created {version['created_at']} · Updated {version['updated_at']}\n\n"
             f"Source commit `{commit}`\n\n## Why it changed\n\n"
             f"{report['trigger']}\n\n{report['description']}\n\n"
+            + (f"## Observed\n\n{observed}\n\n" if observed else "") +
             f"## Changes\n\n{changes}\n\n## Dependencies\n\n{dependencies}\n\n"
             f"[Original moment]({report['source_url']}) · [Webots trial]({replay_url})\n"
         )
@@ -262,7 +275,8 @@ class DecisionTimelines:
         root = self.directory(source)
         variants = [path.parent.name for path in sorted(root.glob("alternatives/*/timeline.json"))]
         keys = [("", source)] + [(variant, f"{source}?trial={variant}") for variant in variants]
-        return [dict(variant=variant, title=record["title"], promoted=bool(record.get("promoted")))
+        return [dict(variant=variant, title=record["title"], promoted=bool(record.get("promoted")),
+                     run_mode=record.get("run_mode"))
                 for variant, key in keys if (record := self.read(key))]
 
     def read(self, source):
@@ -289,7 +303,7 @@ class DecisionTimelines:
         )
         pending.replace(path)
 
-    def create(self, source, request, log, *, separate=False):
+    def create(self, source, request, log, *, separate=False, recorded=None):
         validate_request(request)
         if separate:
             fingerprint = hashlib.sha256(json.dumps(request, sort_keys=True).encode()).hexdigest()[:12]
@@ -306,14 +320,17 @@ class DecisionTimelines:
                 if saved.is_file() and request == json.loads(saved.read_text()):
                     return existing, False
                 raise ValueError("This match already has a candidate timeline.")
-            parent_id = request.get("controller_base")
+            current = (recorded or {}).get("teams", {}).get(request["team"], {})
+            parent_id = request.get("controller_base") or current.get("id")
             parent = self.controllers().get(parent_id) if parent_id else None
-            if parent_id and parent is None:
+            if request.get("controller_base") and parent is None:
                 raise ValueError("Choose an available controller version to build on.")
-            candidate = create_candidate(
-                request, stack=self.stack, base=parent.get("commit", "HEAD") if parent else "HEAD"
-            )
+            recorded_build = (recorded or {}).get("build") or {}
+            same_controller = parent_id == current.get("id") and not recorded_build.get("working_copy_sha256")
+            base = (parent or {}).get("commit") or (recorded_build.get("commit") if same_controller else None)
+            candidate = create_candidate(request, stack=self.stack, base=base or "HEAD")
             now = datetime.now(timezone.utc).isoformat(timespec="seconds")
+            new_name = request.get("controller_name", "").strip()
             record = {key: value for key, value in candidate.items() if key != "created"} | {
                 "source": source,
                 "title": request["title"],
@@ -326,20 +343,19 @@ class DecisionTimelines:
                 "trial_end": time,
                 "controller": {
                     "id": candidate["branch"],
-                    "name": parent["name"]
-                    if parent
-                    else request.get("controller_name", "").strip() or request["title"],
-                    "created_at": parent["created_at"] if parent else now,
+                    "name": new_name or (parent["name"] if parent else request["title"]),
+                    "created_at": parent["created_at"] if parent and not new_name else now,
                     "updated_at": now,
                     "parent_id": parent_id,
-                    "implementation": parent["implementation"] if parent else None,
+                    "implementation": (parent or current).get("implementation"),
                 },
             }
             self.directory(source).mkdir(parents=True, exist_ok=True)
             self.save(source, record)
             return dict(record, resumable=False), True
 
-    def select_controller(self, source, release_id, team, tick, log, samples, config):
+    def select_controller(self, source, release_id, team, tick, log, samples, config, *, full=False,
+                          recorded_build=None):
         release = self.controllers().get(release_id) if isinstance(release_id, str) else None
         if team not in ("blue", "yellow") or not release:
             raise ValueError("Choose a team and a saved controller version.")
@@ -348,8 +364,9 @@ class DecisionTimelines:
         fork_input(log, samples, tick, config)
         with self.lock:
             repo = Path(git(self.stack, "rev-parse", "--show-toplevel"))
-            build = release.get("commit") or git(self.stack, "rev-parse", "HEAD")
-            fingerprint = hashlib.sha256(f"{release_id}:{team}:{tick}:{build}".encode()).hexdigest()[:12]
+            build = release.get("commit") or recorded_build or git(self.stack, "rev-parse", "HEAD")
+            run_kind = ":remainder" if full else ""
+            fingerprint = hashlib.sha256(f"{release_id}:{team}:{tick}:{build}{run_kind}".encode()).hexdigest()[:12]
             key = f"{source}?trial={fingerprint}"
             if self.read(key):
                 return key
@@ -368,12 +385,13 @@ class DecisionTimelines:
             self.save(key, record)
             return key
 
-    def run(self, source, log, samples, config, duration, recorded=None):
+    def run(self, source, log, samples, config, duration, recorded=None, *, timing=None, full=False):
         with self.lock:
             record = self.read(source)
             if not record or record.get("promoted"):
                 raise ValueError("Open a candidate timeline that has yet to take over.")
             initial = fork_input(log, samples, record["fork_tick"], config)
+            periods = remainder_periods(log, record["fork_tick"], timing or {}) if full else None
             initial["preview_seconds"] = TRIAL_SECONDS
             stack = Path(record["worktree"]) / self.stack.relative_to(
                 Path(git(self.stack, "rev-parse", "--show-toplevel"))
@@ -414,7 +432,8 @@ class DecisionTimelines:
             run = self.directory(source) / uuid4().hex[:12]
             run.mkdir()
             spec = run / "fork.json"
-            spec.write_text(json.dumps(initial, allow_nan=False))
+            spec.write_text(json.dumps(dict(initial=initial, periods=periods, seed=log["seed"])
+                                       if full else initial, allow_nan=False))
             status = dict(
                 record,
                 status="running",
@@ -422,6 +441,7 @@ class DecisionTimelines:
                 build=build,
                 trial_end=record["fork_time"],
                 controller_versions=versions,
+                run_mode="remainder" if full else "preview",
             )
             command = [
                 sys.executable,
@@ -435,6 +455,8 @@ class DecisionTimelines:
                 str(max(TRIAL_SECONDS + 1, duration)),
                 "--live-viewer",
             ]
+            if full:
+                command = [sys.executable, str(Path(__file__).with_name("match_remainder.py")), str(runner), str(run)]
             if self.webots:
                 command.extend(["--webots", self.webots])
             with (run / "launch.log").open("w") as output:
@@ -452,6 +474,19 @@ class DecisionTimelines:
 
     def monitor(self, source, process, status):
         folder = self.trial_folder(status)
+        if status.get("run_mode") == "remainder":
+            process.wait()
+            with self.lock:
+                if self.process is process:
+                    try:
+                        complete = process.returncode == 0 and (folder / "positions.npz").is_file()
+                        self.save(source, self.finished_record(status, folder, "finished")
+                                  if complete else dict(status, status="failed"))
+                        if complete:
+                            self.register_release(status)
+                    finally:
+                        self.running, self.process = None, None
+            return
         ready = folder / "preview-ready"
         until = time.monotonic() + 55
         while process.poll() is None and not ready.is_file() and time.monotonic() < until:
@@ -461,10 +496,7 @@ class DecisionTimelines:
                 return
             if ready.is_file() and process.poll() is None:
                 self.save(source, self.finished_record(status, folder / "preview", "ready"))
-                try:
-                    self.save_controller(status)
-                except (OSError, ValueError) as error:
-                    print(f"Could not save the controller release: {error}", file=sys.stderr)
+                self.register_release(status)
             elif process.poll() is None:
                 self.stop(status)
                 self.save(source, dict(status, status="failed"))
@@ -483,6 +515,12 @@ class DecisionTimelines:
                     self.save(source, dict(latest, status="failed"))
             finally:
                 self.running, self.process = None, None
+
+    def register_release(self, status):
+        try:
+            self.save_controller(status)
+        except (OSError, ValueError) as error:
+            print(f"Could not save the controller release: {error}", file=sys.stderr)
 
     @staticmethod
     def finished_record(status, folder, phase):

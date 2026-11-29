@@ -17,12 +17,13 @@ import numpy as np
 from controller_versions import MATCH_VERSIONS_FILE, match_releases
 from decision_changes import validate_request
 from decision_timeline import TRIAL_SECONDS, DecisionTimelines, branch_replay, webots_path
+from match_remainder import match_totals
 from match_sessions import LimitsLocked, MatchRunning, MatchSessions
 from roboturk.five_roles import CFG
 from roboturk.five_strategy import PASS_PREFERENCES, PLAYBOOKS
 from roboturk.match_limits import GAME_LIMITS, PRACTICE_RANGES, limit_values, team_configs
 from roboturk.motion_forecast import open_play_segments, replay_forecasts
-from roboturk.role_telemetry import action_events, compact_frame, frame_events, viewer_header
+from roboturk.role_telemetry import STAGES, action_events, compact_frame, frame_events, viewer_header
 from roboturk.team_forecast import TeamModel, scene_features, team_predictions
 
 
@@ -86,7 +87,9 @@ def live_replay(folder):
 
 
 def live_fork_trace(data):
-    frames = [dict(frame, clock=frame["t"], attack_sign=frame["sign"], control=frame["owner"])
+    stages = {label: code for code, label in STAGES.items()}
+    frames = [dict(frame, clock=frame["t"], attack_sign=frame["sign"], control=frame["owner"],
+                   stage=stages.get(frame.get("stage")), stage_seconds=frame.get("left"))
               for frame in data["frames"]]
     samples = [position[:2] + (frame["ball_vxy"] or [0, 0]) + position[2:]
                for position, frame in zip(data["positions"], frames, strict=True)]
@@ -165,6 +168,14 @@ def build_data(folder, *, include_forecast=True):
             recording["controller_versions"] = json.loads(versions.read_text())
             break
     return recording
+
+
+def recorded_versions(folder, active=None):
+    for directory in (folder, folder.parent):
+        path = directory / MATCH_VERSIONS_FILE
+        if path.is_file():
+            return json.loads(path.read_text())
+    return active.controller_versions if active else {}
 
 
 def page(match, template="index", script="viewer"):
@@ -351,6 +362,13 @@ class SessionRequest(ViewerRequest):
                 record, parent_end=data["frames"][-1]["t"], parent_last=len(data["frames"]) - 1,
                 preview_seconds=TRIAL_SECONDS,
             )
+            if record["status"] == "finished" and record.get("run_mode") == "remainder":
+                branch_log, _ = read_recording(timelines.trial_folder(record))
+                main_stats = None
+                if archive_ready(folder):
+                    main_log, _ = read_recording(folder)
+                    main_stats = match_totals(main_log, record["fork_tick"])
+                data["branch_comparison"] = dict(main=main_stats, branch=match_totals(branch_log))
             if on_branch:
                 run_folder = timelines.trial_folder(record) if record["run"] else None
                 streaming = record["status"] == "continuing"
@@ -412,31 +430,36 @@ class SessionRequest(ViewerRequest):
                 return timelines.promote(key, lambda: self.stop_parent(source, active),
                                          merge=request["action"] == "continue")
             selecting = isinstance(request, dict) and request.get("action") == "try-controller"
-            if request != {} and not selecting:
+            full = request == {"action": "run-remainder"} or (selecting and request.get("remainder") is True)
+            if request != {} and not selecting and not full:
                 raise ValueError("Choose a controller trial or a continuation.")
             folder = self.recording_folder(source)
             log, samples = (read_recording(folder) if archive_ready(folder)
                             else live_fork_trace(live_replay(folder)))
             config_file = folder / "config.json"
             config = json.loads(config_file.read_text()) if config_file.is_file() else {}
+            session = active if active and active.url == source else None
+            versions = recorded_versions(folder, session)
             if selecting:
+                build = versions.get("build") or {}
                 key = timelines.select_controller(source, request.get("controller"), request.get("team"),
-                                                  request.get("tick"), log, samples, config)
+                                                  request.get("tick"), log, samples, config, full=full,
+                                                  recorded_build=build.get("commit")
+                                                  if not build.get("working_copy_sha256") else None)
             fork = timelines.read(key)
             if fork is None:
                 raise ValueError("Create a candidate branch first.")
-            if selecting and fork["status"] not in ("awaiting", "failed"):
+            if selecting and (fork["status"] in ("running", "continuing", "switching", "finished")
+                              or (fork["status"] == "ready" and not full)):
                 return fork
             elapsed = log["frames"][-1]["clock"]
             if live and active.url == source:
                 elapsed = max(elapsed, active.options["half_seconds"] * active.options["periods"])
-            versions_file = folder / MATCH_VERSIONS_FILE
-            if not versions_file.is_file():
-                versions_file = folder.parent / MATCH_VERSIONS_FILE
-            versions = (json.loads(versions_file.read_text()) if versions_file.is_file()
-                        else active.controller_versions if active and active.url == source else {})
+            spec_file = folder.parent.parent / "spec.json"
+            timing = session.options if session else json.loads(spec_file.read_text()) if spec_file.is_file() else {}
             return timelines.run(
                 key, log, samples, config, round(elapsed - fork["fork_time"]), versions.get("teams"),
+                timing=timing, full=full,
             )
 
     def do_POST(self):
@@ -475,6 +498,7 @@ class SessionRequest(ViewerRequest):
                 log, _ = read_recording(folder) if archive_ready(folder) else live_fork_trace(live_replay(folder))
                 record, created = self.sessions.timelines.create(
                     source, request, log, separate=parse_qs(url.query).get("separate") == ["1"],
+                    recorded=recorded_versions(folder, self.sessions.sessions.get(clip_source.get("match_id"))),
                 )
                 self.json_response(dict(record, created=created), 201 if created else 200)
                 return

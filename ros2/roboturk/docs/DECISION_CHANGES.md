@@ -17,7 +17,7 @@ flowchart TD
 ## Open a candidate
 
 1. In a saved Hoca replay or while reviewing a live match, pause at the decision and select **Coach → Request change** in the event panel. Give it a title, team, desired outcome, and any acceptance criteria. Adjust the evidence interval to include the lead-up and outcome.
-2. Under **Controller**, name a new controller or choose a saved release as the base. Select **Create candidate branch**. Hoca puts the trial under the main timeline, keeping earlier trials available in the trial picker. Each code change has its own Git worktree. In match settings, **Copy candidate workspace** gives you its location. `docs/controller-changes/<request>/request.json` preserves the request and evidence. `candidate.json` records the starting commit, recorded release, change plan, version, and results.
+2. Under **Base controller**, keep the recorded team's controller or choose an existing release. Give it a new name to start a new controller lineage. Select **Create candidate branch**. Hoca keeps the main timeline and gives the proposed change its own Git worktree. In match settings, **Copy candidate workspace** gives you its location. `docs/controller-changes/<request>/request.json` preserves the observed problem, desired decision, and evidence. `candidate.json` records the starting commit, recorded release, change plan, version, and results.
 3. In that workspace, trace the decision to the relevant layers. Fill in the affected behavior, interaction, and strategy entries and their dependencies before assigning a version. Keep the observed match, proposed behavior, and measured trial results distinct in the candidate record.
 
 **Download request** lets you hand the same package to a coding agent or run the local command from the RoboTurk stack. Use `--base` with a commit or ref to start from another code baseline. The default is the current checkout's committed HEAD.
@@ -32,7 +32,11 @@ Select **Trials → Run Webots trial** once the candidate code is ready. Webots 
 
 ## Use a controller in the match
 
-Open **Coach → Controllers** in the event panel. Pick Blue or Yellow and a saved release, read its change report, and select **Test from main timeline** at an open-play frame. **Trials → Continue with this controller** resumes the paused Webots trial as the match continuation and preserves the original timeline and Git checkout. A live Practice match hands off its simulator. A finished recording gets a playable continuation. Live Game mode keeps its fixed controllers.
+The **Main match** row shows the recorded controllers, with full release history behind its **i** button. At an open-play frame, open **Change controller**, pick Blue or Yellow, and choose **New coached branch** or a saved release. **Replay rest of match** runs the saved controller to the end of regulation. After editing a coached branch, use **Trials → Replay rest of match**. Both timelines remain selectable and **Compare match stats** shows each side's goals, completed passes, and shots after the fork. A pass counts as complete if the intended receiver is the first other robot to establish possession within 2.5 seconds and before the next kick or restart.
+
+The remainder reconstructs poses, velocities, ball state, identifiable possession, score, team ends, active playbooks and limits, and the remaining period clock from the source. It uses local restarts and starts a fresh kickoff for the second half. Exact Webots physics, controller memory, and the official referee's internal state require checkpoints beyond the recording. The two timelines share their recorded prefix and may differ in elapsed replay time because the branch advances the playing clock continuously. Use the comparison to inspect consequences in the reconstructed simulation.
+
+**Trials → Continue with this controller** is also available for a paused eight-second preview. It resumes that Webots process as the match continuation and preserves the original timeline and Git checkout. A live Practice match hands off its simulator. Live Game mode keeps its fixed controllers.
 
 ## Merge and continue
 

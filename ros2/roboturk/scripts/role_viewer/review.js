@@ -178,7 +178,7 @@ function createMatchReview({
   }
 
   function loadNotes(source) {
-    const identity = source.active_timeline ? source.decision_timeline.branch : location.pathname.match(/\/matches\/([a-f0-9]{12})\//)?.[1] ?? [
+    const identity = source.active_timeline ? (source.decision_timeline.branch ?? source.decision_timeline.source) : location.pathname.match(/\/matches\/([a-f0-9]{12})\//)?.[1] ?? [
       source.seed, frames.length, frames.at(-1).t, frames.at(-1).score,
       positions[0]?.slice(0, 8), positions.at(-1)?.slice(0, 8),
     ];
@@ -567,12 +567,12 @@ function createMatchReview({
     seek(anchor);
     trigger.focus();
   });
-  function exportMoment(requestChange) {
+  function exportMoment(requestChange, targetTeam) {
     const note = notes.get(tick);
     openClip({
       tick,
       time_s: frames[tick].t,
-      team: note ? note.team : team.value || null,
+      team: targetTeam || (note ? note.team : team.value || null),
       robot: note?.robot ?? selectedRobot(),
       markers: markers.filter((marker) => marker.tick === tick),
       ...(note?.play && { coaching_play: note.play }),
@@ -581,7 +581,7 @@ function createMatchReview({
   el("review-export").addEventListener("click", () => exportMoment(false));
 
   return {
-    requestChange: () => exportMoment(true),
+    requestChange: (team) => exportMoment(true, team),
     update(frame, canCoach, source) {
       tick = frame;
       actions.hidden = !canCoach;

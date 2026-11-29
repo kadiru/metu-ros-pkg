@@ -86,6 +86,7 @@
                   <div class="timeline-actions">
                     <button id="timeline-reset" type="button">Return to fork</button>
                     <button id="timeline-run" type="button">Run Webots trial</button>
+                    <button id="timeline-remainder" class="primary" type="button">Replay rest of match</button>
                     <button id="timeline-use" class="primary" type="button" hidden>Continue with this controller</button>
                     <button id="timeline-promote" type="button" hidden>Merge &amp; continue</button>
                   </div>
@@ -94,10 +95,18 @@
               </details>
             </div>
             <section id="decision-timelines" class="decision-timelines" aria-label="Match timelines" hidden>
-              <button id="main-timeline" class="timeline-row" type="button" aria-pressed="true">
-                <span id="main-title">Main match</span><span class="timeline-lane" aria-hidden="true"><i></i></span>
-              </button>
-              <button id="candidate-timeline" class="timeline-row" type="button" aria-pressed="false">
+              <div class="main-timeline-row">
+                <button id="main-timeline" class="timeline-row" type="button" aria-pressed="true">
+                  <span id="main-title">Main match</span><span class="timeline-lane" aria-hidden="true"><i></i></span>
+                  <span id="main-controller-label" class="main-controller-label"></span>
+                </button>
+                <details class="toolbar-menu history-menu" id="main-history-menu">
+                  <summary aria-label="Main match controller history" title="Controller history">i</summary>
+                  <div class="toolbar-popover controller-history" id="main-controller-history"></div>
+                </details>
+                <button id="timeline-fork" type="button" hidden disabled>Change controller</button>
+              </div>
+              <button id="candidate-timeline" class="timeline-row" type="button" aria-pressed="false" hidden>
                 <span id="candidate-title"></span><span class="timeline-lane candidate-lane" aria-hidden="true"><i></i></span>
               </button>
             </section>
@@ -124,6 +133,11 @@
             </div>
           </div>
         </section>
+        <details id="branch-comparison" class="branch-comparison" hidden>
+          <summary id="comparison-summary">Compare match stats</summary>
+          <table id="comparison-stats" aria-label="Results after the fork"></table>
+          <p class="label" id="comparison-context"></p>
+        </details>
         <section class="lineups" aria-label="Team decisions and assignments">
           <div class="roster-motion-key" aria-label="Robot motion legend" title="Arrows follow the field view. Travel length and turn span grow with speed up to the team's limits. Older replays can estimate motion from the recorded poses.">
             <span><b class="heading-key" aria-hidden="true">▸</b> Heading</span>
@@ -198,8 +212,14 @@
                 <label>Team<select id="trial-team"><option value="blue">Blue</option><option value="yellow">Yellow</option></select></label>
                 <label>Saved controller<select id="trial-controller"></select></label>
               </div>
-              <article id="controller-report" class="controller-report"></article>
-              <button id="try-controller" class="primary" type="button" disabled>Test from main timeline</button>
+              <details id="release-history" class="release-history">
+                <summary>Controller history</summary>
+                <article id="controller-report" class="controller-report"></article>
+              </details>
+              <div class="controller-tools">
+                <button id="try-controller" class="primary" type="button" disabled>Replay rest of match</button>
+                <button id="branch-current" type="button" disabled>New coached branch</button>
+              </div>
               <p id="controller-status" class="label" role="status"></p>
             </section>
           </div>
@@ -231,10 +251,11 @@
             <label>Change title<input id="change-title" type="text" maxlength="100" placeholder="Choose a safer outlet under pressure"></label>
             <label>Team<select id="change-team"><option value="blue">Blue</option><option value="yellow">Yellow</option></select></label>
             <div id="change-controller-fields" class="change-fields" hidden>
-              <label>Controller<select id="change-controller"><option value="">New controller</option></select></label>
-              <label id="change-controller-name-label">Controller name<input id="change-controller-name" type="text" maxlength="100" placeholder="Use the change title"></label>
+              <label>Base controller<select id="change-controller"><option value="">Current match controller</option></select></label>
+              <label>New controller name<input id="change-controller-name" type="text" maxlength="100" placeholder="Keep the controller name"></label>
               <p id="change-controller-dates" class="label" hidden></p>
             </div>
+            <label>What did you observe?<textarea id="change-observed" rows="2" maxlength="4000" placeholder="Describe what happened at this moment."></textarea></label>
             <label>How should we test it?<textarea id="change-acceptance" rows="2" maxlength="4000" placeholder="Compare clean receptions and possession against the same opponent."></textarea></label>
           </div>
           <label id="clip-note-label" for="clip-note" class="label">Observation or suggested play</label>

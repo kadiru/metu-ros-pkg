@@ -7,7 +7,7 @@ function createTimelineControls(match, currentFrame, currentRobot, timeText) {
   const endpoint = `timeline${variant ? `?trial=${variant}` : ""}`;
   let extend = () => {};
 
-  function show(branch, frame, trial = variant, coach = false) {
+  function show(branch, frame, trial = variant, coach = false, team) {
     const url = new URL(location.href);
     if (branch) url.searchParams.set("timeline", "branch");
     else url.searchParams.delete("timeline");
@@ -15,6 +15,7 @@ function createTimelineControls(match, currentFrame, currentRobot, timeText) {
     else url.searchParams.delete("trial");
     if (coach) url.searchParams.set("coach", "1");
     else url.searchParams.delete("coach");
+    if (team) url.searchParams.set("team", team);
     url.searchParams.set("frame", frame);
     const robot = currentRobot();
     if (robot) url.searchParams.set("robot", robot);
@@ -27,12 +28,14 @@ function createTimelineControls(match, currentFrame, currentRobot, timeText) {
     const original = byId("main-timeline");
     const candidate = byId("candidate-timeline");
     const run = byId("timeline-run");
+    const remainder = byId("timeline-remainder");
     const promote = byId("timeline-promote");
     const use = byId("timeline-use");
     const picker = byId("trial-picker");
     const status = byId("timeline-status");
     const feedback = byId("trial-feedback");
     panel.hidden = false;
+    candidate.hidden = false;
     byId("trial-menu").hidden = false;
     original.setAttribute("aria-pressed", String(!onBranch));
     candidate.setAttribute("aria-pressed", String(onBranch));
@@ -40,7 +43,8 @@ function createTimelineControls(match, currentFrame, currentRobot, timeText) {
     candidate.title = timeline.title;
     document.getElementById("events-title").textContent = onBranch ? "Branch events" : "Match events";
     for (const trial of match.alternate_trials ?? []) {
-      picker.add(new Option(trial.title, trial.variant));
+      const duration = trial.run_mode === "remainder" ? " · Full match" : " · Preview";
+      picker.add(new Option(trial.title + duration, trial.variant));
     }
     picker.value = variant;
     byId("trial-picker-label").hidden = picker.options.length < 2;
@@ -68,11 +72,17 @@ function createTimelineControls(match, currentFrame, currentRobot, timeText) {
         running: "Running Webots trial…", awaiting: "Awaiting a Webots trial",
         switching: "Ending the original match…", continuing: "Live on this branch", finished: "Branch match finished",
       };
+      if (latest.run_mode === "remainder") {
+        labels.running = "Replaying the rest of the match in Webots…";
+        labels.finished = "Replay complete · Local restarts";
+      }
       trialStatus(labels[latest.status], ["failed", "running", "switching"].includes(latest.status));
       byId("main-title").textContent = latest.promoted ? "Original match" : "Main match";
       run.textContent = latest.status === "ready" ? "Run again" : "Run Webots trial";
       run.disabled = ["running", "switching"].includes(latest.status);
       run.hidden = Boolean(latest.promoted);
+      remainder.hidden = Boolean(latest.promoted);
+      remainder.disabled = run.disabled;
       const canUse = onBranch && latest.resumable && latest.build && !latest.build.working_copy_sha256
         && !(match.alternate_trials ?? []).some(trial => trial.promoted);
       promote.hidden = !canUse || Boolean(timeline.selected_controller);
@@ -95,18 +105,19 @@ function createTimelineControls(match, currentFrame, currentRobot, timeText) {
         const { timeline: latest } = await response.json();
         if (!latest) throw new Error();
         if (["running", "switching", "continuing"].includes(latest.status)) setTimeout(checkTrial, 750);
-        else if (onBranch && latest.status === "ready") show(true, timeline.fork_tick);
+        else if (onBranch && ["ready", "finished"].includes(latest.status)) show(true, timeline.fork_tick);
         else renderStatus(latest);
       } catch {
         trialStatus("Could not check the Webots trial. Reload Hoca to reconnect.", true);
       }
     }
 
-    run.addEventListener("click", async () => {
-      run.disabled = true;
+    async function startTrial(full) {
+      run.disabled = remainder.disabled = true;
       try {
         const response = await fetch(endpoint, {
-          method: "POST", headers: { "Content-Type": "application/json" }, body: "{}",
+          method: "POST", headers: { "Content-Type": "application/json" },
+          body: JSON.stringify(full ? { action: "run-remainder" } : {}),
         });
         const value = await response.json();
         if (!response.ok) throw new Error(value.error);
@@ -116,9 +127,11 @@ function createTimelineControls(match, currentFrame, currentRobot, timeText) {
         } else show(true, timeline.fork_tick);
       } catch (error) {
         trialStatus(error.message || "Could not start the Webots trial.", true);
-        run.disabled = false;
+        run.disabled = remainder.disabled = false;
       }
-    });
+    }
+    run.addEventListener("click", () => startTrial(false));
+    remainder.addEventListener("click", () => startTrial(true));
     async function continueMatch(action) {
       use.disabled = promote.disabled = run.disabled = true;
       trialStatus(action === "continue" ? "Merging the tested commit and handing off Webots…"
@@ -142,5 +155,5 @@ function createTimelineControls(match, currentFrame, currentRobot, timeText) {
   }
 
   return { open: (frame, trial) => show(true, frame, trial),
-    requestFromMain: () => show(false, Math.min(currentFrame(), timeline.parent_last), variant, true), extend };
+    requestFromMain: (team) => show(false, Math.min(currentFrame(), timeline.parent_last), variant, true, team), extend };
 }

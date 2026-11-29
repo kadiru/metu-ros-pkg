@@ -87,12 +87,13 @@ def test_match_timeline_replaces_parent_future_and_reindexes_trial_events(change
     timeline = importlib.import_module("decision_timeline")
     parent = dict(
         keys=[["blue", 0]], dt=0.04, intro={"frame": 0, "robot": 0},
-        frames=[{"t": 0.0}, {"t": 0.04}, {"t": 0.08}], positions=[[0], [1], [2]],
+        frames=[{"t": 0.0}, {"t": 0.04, "stage": "First half"}, {"t": 0.08}], positions=[[0], [1], [2]],
         events=[[0, "Shared", "period", None], [1, "Original pass", "pass", "blue"]],
     )
     trial = dict(
         keys=parent["keys"], dt=parent["dt"], frames=[{"t": 0.0}, {"t": 0.04}],
         positions=[[1], [3]], events=[
+            [0, "First half", "period", None],
             [0, "Branch shot", "shot", "blue", {"tick": 0}],
             [1, "", "kick_trace", "blue", {"tick": 1, "kick_tick": 0}],
         ],
@@ -132,6 +133,46 @@ def test_hoca_remembers_one_candidate_per_recording(change_tool, tmp_path, monke
     assert alternative["source"].startswith(source + "?trial=")
     assert reopened.read(source) == record
     assert [item["title"] for item in reopened.alternatives(source)] == [record["title"], "Another request"]
+
+
+def test_new_controller_branches_from_the_recorded_build(change_tool, tmp_path, monkeypatch):
+    timeline = importlib.import_module("decision_timeline")
+    service = timeline.DecisionTimelines(tmp_path, None)
+    parent_release = dict(name="Parent", created_at="yesterday", implementation="balanced")
+    monkeypatch.setattr(service, "controllers", lambda: {"original": parent_release})
+    candidate = Mock(return_value={"branch": "candidate/recovery", "record": "candidate.json", "created": True})
+    monkeypatch.setattr(timeline, "create_candidate", candidate)
+    request = dict(request_value(), controller_name="Recovery")
+    request["evidence"]["source"]["seed"] = 123
+    log = {"seed": 123, "dt": .04, "frames": [{}] * 100}
+    original = dict(build={"commit": "a" * 40}, teams={"yellow": {"id": "original"}})
+    record, _ = service.create("/matches/123456789abc/", request, log, recorded=original)
+    assert candidate.call_args.kwargs["base"] == "a" * 40
+    assert record["controller"]["parent_id"] == "original"
+    assert record["controller"]["name"] == "Recovery"
+    assert record["controller"]["created_at"] != parent_release["created_at"]
+
+
+def test_remainder_uses_playing_time_and_counts_only_postfork_outcomes(change_tool):
+    remainder = importlib.import_module("match_remainder")
+    first, second = remainder.PLAYING
+    log = dict(dt=.04, keys=[["blue", 0], ["blue", 1], ["yellow", 0]], events=[
+        dict(tick=0, event="shot", actor=0),
+        dict(tick=1, event="pass", actor=0, receiver=1),
+        dict(tick=3, event="pass", actor=1, receiver=0),
+    ], frames=[
+        dict(stage=first, stage_seconds=13, score=[0, 0], control=0, restart=1),
+        dict(stage=first, stage_seconds=12, score=[1, 0], control=0, restart=1),
+        dict(stage=first, stage_seconds=11.96, score=[1, 0], control=1, restart=1),
+        dict(stage=second, stage_seconds=5, score=[1, 0], control=1, restart=2),
+        dict(stage=second, stage_seconds=4.96, score=[1, 1], control=2, restart=2),
+    ])
+    assert remainder.remainder_periods(log, 1, {"periods": 2, "half_seconds": 5}) == [(first, 300), (second, 125)]
+    assert remainder.remainder_periods(log, 3, {"periods": 2, "half_seconds": 5}) == [(second, 125)]
+    stats = remainder.match_totals(log, 1)
+    assert stats["score"] == [1, 1]
+    assert stats["teams"]["blue"] == {"shots": 0, "passes": 2, "completed": 1, "goals": 0}
+    assert stats["teams"]["yellow"]["goals"] == 1
 
 
 def test_merge_handoff_resumes_only_after_stopping_parent(change_tool, tmp_path):

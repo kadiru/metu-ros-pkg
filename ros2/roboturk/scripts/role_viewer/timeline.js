@@ -5,9 +5,8 @@ function createTimelineControls(match, currentFrame, currentRobot, timeText) {
   const onBranch = match.active_timeline === "branch";
   const variant = match.trial_variant || "";
   const endpoint = `timeline${variant ? `?trial=${variant}` : ""}`;
-  let extend = () => {};
 
-  function show(branch, frame, trial = variant, coach = false, team, base) {
+  function show(branch, frame, trial = variant, { coach = false, team, base, workspace = false } = {}) {
     const url = new URL(location.href);
     if (branch) url.searchParams.set("timeline", "branch");
     else url.searchParams.delete("timeline");
@@ -19,6 +18,8 @@ function createTimelineControls(match, currentFrame, currentRobot, timeText) {
     else url.searchParams.delete("team");
     if (coach && base) url.searchParams.set("base", base);
     else url.searchParams.delete("base");
+    if (workspace) url.searchParams.set("workspace", "branches");
+    else url.searchParams.delete("workspace");
     url.searchParams.set("frame", frame);
     const robot = currentRobot();
     if (robot) url.searchParams.set("robot", robot);
@@ -27,34 +28,36 @@ function createTimelineControls(match, currentFrame, currentRobot, timeText) {
 
   if (timeline) {
     const byId = (id) => document.getElementById(id);
-    const panel = byId("decision-timelines");
-    const original = byId("main-timeline");
-    const candidate = byId("candidate-timeline");
     const run = byId("timeline-run");
     const remainder = byId("timeline-remainder");
     const draftReplay = byId("draft-replay");
     const draft = Boolean(timeline.draft_state);
     const promote = byId("timeline-promote");
     const use = byId("timeline-use");
-    const picker = byId("trial-picker");
+    const picker = byId("watch-source");
+    const watchTrial = byId("watch-trial");
     const status = byId("timeline-status");
     const feedback = byId("trial-feedback");
-    panel.hidden = false;
-    candidate.hidden = false;
-    byId("trial-menu").hidden = false;
-    original.setAttribute("aria-pressed", String(!onBranch));
-    candidate.setAttribute("aria-pressed", String(onBranch));
-    byId("candidate-title").textContent = timeline.title;
-    candidate.title = timeline.title;
     document.getElementById("events-title").textContent = onBranch ? "Branch events" : "Match events";
-    for (const trial of match.alternate_trials ?? []) {
-      const duration = trial.draft_state === "editing" ? " · Draft"
-        : trial.run_mode === "remainder" ? " · Full match" : " · Preview";
-      picker.add(new Option(trial.title + duration, trial.variant));
+    const alternatives = new Map((match.alternate_trials ?? []).map(trial => [trial.variant, trial]));
+    if (onBranch && !alternatives.has(variant)) alternatives.set(variant, timeline);
+    for (const [id, trial] of alternatives) {
+      const team = trial.team === "blue" ? "Blue" : "Yellow";
+      const kind = trial.promoted ? "continuation" : trial.draft_state === "editing" ? "draft"
+        : trial.run_mode === "remainder" ? "trial" : "preview";
+      const prefix = `${team} · `;
+      const name = trial.title.startsWith(prefix) ? trial.title.slice(prefix.length) : trial.title;
+      picker.add(new Option(`${team} ${kind} · ${name}`, id));
     }
-    picker.value = variant;
-    byId("trial-picker-label").hidden = picker.options.length < 2;
-    picker.addEventListener("change", () => show(true, currentFrame(), picker.value));
+    picker.value = onBranch ? variant : "main";
+    picker.addEventListener("change", () => {
+      const target = alternatives.get(picker.value);
+      if (target) show(true, target.fork_tick, picker.value);
+      else show(false, Math.min(currentFrame(), timeline.parent_last));
+    });
+    watchTrial.hidden = onBranch;
+    watchTrial.addEventListener("click", () => show(true, timeline.fork_tick, variant, { workspace: true }));
+    byId("branch-name").textContent = timeline.title;
     const forkLabel = `Fork at ${timeText(timeline.fork_time, 2)}`;
 
     function trialStatus(message, showFeedback = false) {
@@ -63,15 +66,7 @@ function createTimelineControls(match, currentFrame, currentRobot, timeText) {
       feedback.hidden = !showFeedback;
     }
 
-    extend = (end) => {
-      const scale = Math.max(timeline.parent_end, end, 0.04);
-      panel.style.setProperty("--parent-end", `${100 * timeline.parent_end / scale}%`);
-      panel.style.setProperty("--fork", `${100 * timeline.fork_time / scale}%`);
-      panel.style.setProperty("--branch-end", `${100 * end / scale}%`);
-    };
-
     function renderStatus(latest) {
-      if (!match.telemetry_url || latest.status === "finished") extend(latest.trial_end);
       const labels = {
         ready: latest.resumable ? "Webots paused at the end of the trial" : "Recorded open-play trial",
         failed: "Webots trial failed. You can retry.",
@@ -83,7 +78,6 @@ function createTimelineControls(match, currentFrame, currentRobot, timeText) {
         labels.finished = "Replay complete · Local restarts";
       }
       trialStatus(labels[latest.status], ["failed", "running", "switching"].includes(latest.status));
-      byId("main-title").textContent = latest.promoted ? "Original match" : "Main match";
       run.textContent = latest.status === "ready" ? "Run again" : "Run Webots trial";
       run.disabled = ["running", "switching"].includes(latest.status);
       run.hidden = Boolean(latest.promoted) || draft;
@@ -98,12 +92,6 @@ function createTimelineControls(match, currentFrame, currentRobot, timeText) {
     }
 
     renderStatus(timeline);
-    original.addEventListener("click", () => {
-      if (onBranch) show(false, Math.min(currentFrame(), timeline.parent_last));
-    });
-    candidate.addEventListener("click", () => {
-      if (!onBranch) show(true, timeline.fork_tick);
-    });
     byId("timeline-reset").addEventListener("click", () => show(false, timeline.fork_tick));
 
     async function checkTrial() {
@@ -113,7 +101,10 @@ function createTimelineControls(match, currentFrame, currentRobot, timeText) {
         const { timeline: latest } = await response.json();
         if (!latest) throw new Error();
         if (["running", "switching", "continuing"].includes(latest.status)) setTimeout(checkTrial, 750);
-        else if (onBranch && ["ready", "finished"].includes(latest.status)) show(true, timeline.fork_tick);
+        else if (onBranch && ["ready", "finished"].includes(latest.status)) {
+          const workspace = !byId("coaching-workspace").hidden && !byId("branch-tools").hidden;
+          show(true, timeline.fork_tick, variant, { workspace });
+        }
         else renderStatus(latest);
       } catch {
         trialStatus("Could not check the Webots trial. Reload Hoca to reconnect.", true);
@@ -138,7 +129,7 @@ function createTimelineControls(match, currentFrame, currentRobot, timeText) {
         if (onBranch) {
           renderStatus(value);
           setTimeout(checkTrial, 750);
-        } else show(true, timeline.fork_tick);
+        } else show(true, timeline.fork_tick, variant, { workspace: true });
       } catch (error) {
         trialStatus(error.message || "Could not start the Webots trial.", true);
         run.disabled = remainder.disabled = draftReplay.disabled = false;
@@ -164,7 +155,7 @@ function createTimelineControls(match, currentFrame, currentRobot, timeText) {
             body: JSON.stringify({ action, title: byId("draft-change-title").value }) });
           const result = await response.json();
           if (!response.ok) throw new Error(result.error);
-          if (action === "save-version") show(true, currentFrame());
+          if (action === "save-version") show(true, currentFrame(), variant, { workspace: true });
           else show(false, timeline.fork_tick, "");
         } catch (error) {
           feedback.textContent = error.message;
@@ -208,7 +199,7 @@ function createTimelineControls(match, currentFrame, currentRobot, timeText) {
     if (["running", "switching", "continuing"].includes(timeline.status)) setTimeout(checkTrial, 750);
   }
 
-  return { open: (frame, trial) => show(true, frame, trial),
-    requestFromMain: (team, base) => show(false, Math.min(currentFrame(), timeline.parent_last), variant, true, team, base),
-    extend };
+  return { open: (frame, trial, options) => show(true, frame, trial, options),
+    requestFromMain: (team, base) => show(false, Math.min(currentFrame(), timeline.parent_last),
+      variant, { coach: true, team, base }) };
 }

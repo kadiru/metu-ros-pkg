@@ -288,7 +288,9 @@ class DecisionTimelines:
         variants = [path.parent.name for path in sorted(root.glob("alternatives/*/timeline.json"))]
         keys = [("", source)] + [(variant, f"{source}?trial={variant}") for variant in variants]
         return [dict(variant=variant, title=record["title"], promoted=bool(record.get("promoted")),
-                     run_mode=record.get("run_mode"), draft_state=record.get("draft_state"))
+                     run_mode=record.get("run_mode"), draft_state=record.get("draft_state"),
+                     team=record["team"], fork_tick=record["fork_tick"],
+                     coached=bool(record.get("record")))
                 for variant, key in keys if (record := self.read(key)) and record.get("draft_state") != "discarded"]
 
     def read(self, source):

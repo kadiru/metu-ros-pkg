@@ -126,9 +126,20 @@ function linkedPassSteps(marker, frames, keys, events, robotName, roleName) {
   return steps;
 }
 
+function coachedMoments(forks, frames, groups, team, term, timeText) {
+  const moments = new Map();
+  for (const { fork_tick: tick, team: color, title } of forks) {
+    if (!frames[tick] || (color !== "blue" && color !== "yellow") || team && color !== team) continue;
+    if (term && !groups.has(tick) && !`${timeText(frames[tick].t)} coached ${color} ${title}`.toLowerCase().includes(term)) continue;
+    if (!moments.has(tick)) moments.set(tick, new Set());
+    moments.get(tick).add(color);
+  }
+  return moments;
+}
+
 function createMatchReview({
   frames, keys, positions, events, robotName, roleName, robotTask, timeText, seek, render, selectedRobot, openClip,
-  coachEvents,
+  coachEvents, coachedForks = [],
 }) {
   const el = (id) => document.getElementById(id);
   const actions = el("review-actions");
@@ -163,6 +174,8 @@ function createMatchReview({
   const index = createReviewIndex(frames, keys, events, robotName, roleName);
   const { markers } = index;
   let groups = new Map();
+  let coached = new Map();
+  let previousFrameCount = 0;
   let ticks = [];
   let shownCount = null;
   let expandedTick = null;
@@ -195,7 +208,7 @@ function createMatchReview({
   }
 
   function summaryOf(rows) {
-    const primary = ["event", "possession", "decision", "role", "note"]
+    const primary = ["event", "possession", "decision", "role", "note", "coach"]
       .map((kind) => rows.find((row) => row.kind === kind)).find(Boolean);
     let label = primary.label;
     if (primary.kind === "decision" && primary.step) {
@@ -225,6 +238,10 @@ function createMatchReview({
       if (!groups.has(marker.tick)) groups.set(marker.tick, []);
       groups.get(marker.tick).push(marker);
     }
+    coached = kinds.has("coach") ? coachedMoments(coachedForks, frames, groups, team.value, term, timeText) : new Map();
+    for (const [tick, colors] of coached) {
+      if (!groups.has(tick)) groups.set(tick, [{ tick, kind: "coach", label: "Coached moment", teams: [...colors] }]);
+    }
     ticks = Array.from(groups.keys()).sort((a, b) => a - b);
     const options = document.createDocumentFragment();
     options.append(new Option(ticks.length ? "Jump to a marked moment" : "No matching moments", ""));
@@ -238,17 +255,42 @@ function createMatchReview({
       mark.className = "review-mark";
       mark.dataset.tick = index;
       mark.dataset.kind = kind;
-      mark.style.setProperty("--mark-position", `${100 * index / Math.max(1, frames.length - 1)}%`);
+      const position = `${100 * index / Math.max(1, frames.length - 1)}%`;
+      mark.style.setProperty("--mark-position", position);
       marks.append(mark);
+      if (coached.has(index)) {
+        const flags = coachingFlags(coached.get(index), "coached-track-flags");
+        flags.style.setProperty("--mark-position", position);
+        marks.append(flags);
+      }
     }
     moment.replaceChildren(options);
     track.replaceChildren(marks);
+    track.toggleAttribute("data-coached", coached.size > 0);
     moment.disabled = !ticks.length;
     shownCount = null;
     lastRenderedTick = null;
     showMoment();
     const replacement = anchorTick && eventList.querySelector(`[data-tick="${anchorTick}"]`)?.parentElement;
     if (replacement) eventScroll.scrollTop = scrollTop + replacement.offsetTop - oldTop;
+  }
+
+  function coachingFlags(colors, className) {
+    const flags = document.createElement("span");
+    flags.className = className;
+    for (const color of ["blue", "yellow"]) {
+      if (!colors.has(color)) continue;
+      const flag = document.createElement("span");
+      flag.className = `coached-flag ${color}`;
+      flag.title = `${color === "blue" ? "Blue" : "Yellow"} controller coached`;
+      if (className === "coached-event-flags") {
+        flag.textContent = color === "blue" ? "B" : "Y";
+        flag.setAttribute("aria-label", flag.title);
+        flag.setAttribute("role", "img");
+      }
+      flags.append(flag);
+    }
+    return flags;
   }
 
   function eventLabel({ kind, label, type, teams }, className) {
@@ -274,7 +316,8 @@ function createMatchReview({
     button.append(time, eventLabel(summaryOf(rows), "event-label event-summary"));
     const indicator = document.createElement("span");
     indicator.className = "event-indicator";
-    if (rows.length > 1) indicator.textContent = `+${rows.length - 1}`;
+    if (coached.has(index)) indicator.append(coachingFlags(coached.get(index), "coached-event-flags"));
+    if (rows.length > 1) indicator.append(`+${rows.length - 1}`);
     button.append(indicator);
     button.addEventListener("click", () => {
       if (expandedTick === index) {
@@ -586,8 +629,12 @@ function createMatchReview({
       actions.hidden = !canCoach;
       const before = markers.length;
       index.update();
+      const newCoachedMoment = coachedForks.some(({ fork_tick }) => fork_tick >= previousFrameCount && fork_tick < frames.length);
+      previousFrameCount = frames.length;
       if (canCoach && !storageKey) {
         loadNotes(source);
+        refreshMarkers();
+      } else if (newCoachedMoment) {
         refreshMarkers();
       } else if (markers.length !== before) {
         const visibleKinds = choices.filter((input) => input.checked).map((input) => input.value);

@@ -30,7 +30,6 @@ const requestChangeButton = byId("review-change");
 const coachingWorkspace = byId("coaching-workspace");
 const coachToggle = byId("coach-toggle");
 const controllerEntry = byId("timeline-fork");
-const branchEntry = byId("trial-menu");
 const coachingSections = [...byId("coaching-sections").querySelectorAll("button")];
 const coachExample = byId("load-coach-example");
 let coachingTrigger = null;
@@ -161,6 +160,8 @@ const review = createMatchReview({
   frames, keys, positions, events, robotName, roleName, robotTask, timeText: replayTime, seek, render,
   selectedRobot: () => selected, openClip: openMomentClip,
   coachEvents: Boolean(match.setup_url && !match.active_timeline),
+  coachedForks: (match.alternate_trials ?? []).filter(trial => trial.coached &&
+    (!match.active_timeline || trial.fork_tick <= match.decision_timeline.fork_tick)),
 });
 const timelineControls = createTimelineControls(
   match, () => frameIndex, () => keys[selected] && robotName(selected), replayTime,
@@ -247,7 +248,6 @@ function showCoachingSection(section, trigger) {
   coachingWorkspace.hidden = false;
   coachToggle.setAttribute("aria-expanded", "true");
   controllerEntry.setAttribute("aria-expanded", String(section === "controller-panel"));
-  branchEntry.setAttribute("aria-expanded", String(section === "branch-tools"));
   for (const button of coachingSections) {
     const panel = byId(button.getAttribute("aria-controls"));
     const active = panel.id === section;
@@ -258,7 +258,7 @@ function showCoachingSection(section, trigger) {
 
 function closeCoaching() {
   coachingWorkspace.hidden = true;
-  for (const button of [coachToggle, controllerEntry, branchEntry]) button.setAttribute("aria-expanded", "false");
+  for (const button of [coachToggle, controllerEntry]) button.setAttribute("aria-expanded", "false");
   (coachingTrigger?.isConnected ? coachingTrigger : coachToggle).focus();
   coachingTrigger = null;
 }
@@ -455,10 +455,6 @@ function showControllerReport() {
 function showMainHistory() {
   const releases = Object.keys(teams).map(mainController);
   const [blue, yellow] = releases.map(controllerName);
-  const names = blue === yellow ? `Both teams · ${blue}` : `Blue · ${blue}  /  Yellow · ${yellow}`;
-  const label = byId("main-controller-label");
-  label.textContent = names;
-  label.title = names;
   const history = byId("main-controller-history");
   const headings = blue === yellow && releases[0]?.id === releases[1]?.id
     ? [["Both teams", releases[0]]] : [["Blue", releases[0]], ["Yellow", releases[1]]];
@@ -565,7 +561,8 @@ async function createDecisionBranch() {
     });
     const payload = await response.json();
     if (response.ok) {
-      timelineControls.open(payload.fork_tick, new URL(payload.source, location.origin).searchParams.get("trial"));
+      timelineControls.open(payload.fork_tick, new URL(payload.source, location.origin).searchParams.get("trial"),
+        { workspace: true });
       return;
     }
     message = payload.error;
@@ -1089,7 +1086,6 @@ function render() {
   byId("owner").textContent = receiver >= 0 ? `Pass to ${robotName(receiver)}`
     : frame.owner === null ? "Loose ball" : robotName(frame.owner);
   byId("replay-time").textContent = `${replayTime(frame.t)} / ${replayTime(frames.at(-1).t)}`;
-  if (match.telemetry_url) timelineControls.extend(frames.at(-1).t);
   scrub.max = frames.length - 1;
   scrub.value = frameIndex;
   scrub.setAttribute("aria-valuetext", `${replayTime(frame.t)} elapsed`);
@@ -1496,13 +1492,13 @@ byId("controller-toggle").hidden = !branchControllers.length;
 controllerEntry.hidden = !branchControllers.length;
 byId("branch-toggle").hidden = !match.decision_timeline;
 if (match.setup_url || match.controller_versions || match.legacy_controllers) {
-  byId("decision-timelines").hidden = false;
-  byId("main-timeline").disabled = !match.active_timeline;
+  byId("watch-controls").hidden = false;
+  byId("watch-source").disabled = byId("watch-source").options.length < 2;
   showMainHistory();
 }
 showBranchComparison();
 showCoachingDraft();
-if (match.active_timeline) showCoachingSection("branch-tools");
+if (match.decision_timeline && replayQuery.get("workspace") === "branches") showCoachingSection("branch-tools");
 
 function showControllerPanel(trigger) {
   if (!trialController.options.length) {
@@ -1518,10 +1514,6 @@ function showControllerPanel(trigger) {
 controllerEntry.addEventListener("click", () => {
   showControllerPanel(controllerEntry);
   trialController.focus();
-});
-branchEntry.addEventListener("click", () => {
-  showCoachingSection("branch-tools", branchEntry);
-  byId("branch-toggle").focus();
 });
 coachToggle.addEventListener("click", () => {
   if (!coachingWorkspace.hidden) {

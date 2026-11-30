@@ -82,23 +82,17 @@
             <div class="replay-status">
               <p id="kick-readout" class="kick-readout"></p>
               <span id="replay-time"></span>
-              <button id="trial-menu" class="toolbar-button" type="button" aria-expanded="false" aria-controls="branch-tools" hidden>Branches</button>
             </div>
-            <section id="decision-timelines" class="decision-timelines" aria-label="Match timelines" hidden>
-              <div class="main-timeline-row">
-                <button id="main-timeline" class="timeline-row" type="button" aria-pressed="true">
-                  <span id="main-title">Main match</span><span class="timeline-lane" aria-hidden="true"><i></i></span>
-                  <span id="main-controller-label" class="main-controller-label"></span>
-                </button>
-                <details class="toolbar-menu history-menu" id="main-history-menu">
-                  <summary aria-label="Main match controller history" title="Controller history">i</summary>
-                  <div class="toolbar-popover controller-history" id="main-controller-history"></div>
-                </details>
-                <button id="timeline-fork" type="button" aria-expanded="false" aria-controls="controller-panel" hidden disabled>Change controller</button>
-              </div>
-              <button id="candidate-timeline" class="timeline-row" type="button" aria-pressed="false" hidden>
-                <span id="candidate-title"></span><span class="timeline-lane candidate-lane" aria-hidden="true"><i></i></span>
-              </button>
+            <section id="watch-controls" class="watch-controls" aria-label="Replay source" hidden>
+              <label for="watch-source">Watching</label>
+              <select id="watch-source">
+                <option value="main">Main match</option>
+              </select>
+              <details class="toolbar-menu history-menu" id="main-history-menu">
+                <summary aria-label="Main match controller history" title="Main match controller history">i</summary>
+                <div class="toolbar-popover controller-history" id="main-controller-history"></div>
+              </details>
+              <button id="timeline-fork" type="button" aria-expanded="false" aria-controls="controller-panel" hidden disabled>Change controller</button>
             </section>
             <p id="trial-feedback" class="label" role="status" hidden></p>
             <div id="review-track" class="review-track" aria-hidden="true" hidden></div>
@@ -206,8 +200,9 @@
           </section>
           <section id="branch-tools" class="branch-tools" aria-labelledby="branch-toggle" hidden>
             <div class="trial-options">
-              <label id="trial-picker-label" hidden>Branch<select id="trial-picker"></select></label>
+              <p id="branch-name" class="branch-name"></p>
               <div class="timeline-actions">
+                <button id="watch-trial" type="button" hidden>Watch trial</button>
                 <button id="timeline-reset" type="button">Return to fork</button>
                 <button id="timeline-run" type="button">Run Webots trial</button>
                 <button id="timeline-remainder" class="primary" type="button">Replay rest of match</button>
@@ -299,6 +294,7 @@
               <label><input type="checkbox" value="role"> Role assignments</label>
               <label><input type="checkbox" value="event" checked> Key events</label>
               <label><input type="checkbox" value="note" checked> Coaching notes</label>
+              <label><input type="checkbox" value="coach" checked> Coached moments</label>
             </fieldset>
             <select id="review-moment" aria-label="Jump to a marked moment"></select>
           </div>

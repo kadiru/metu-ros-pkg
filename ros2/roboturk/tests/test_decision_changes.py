@@ -129,10 +129,14 @@ def test_hoca_remembers_one_candidate_per_recording(change_tool, tmp_path, monke
     assert reopened.create(source, request, log) == (record, False)
     with pytest.raises(ValueError, match="already has a candidate"):
         reopened.create(source, dict(request, title="Another request"), log)
-    alternative, _ = reopened.create(source, dict(request, title="Another request"), log, separate=True)
+    alternative, _ = reopened.create(source, dict(request, title="Another request", team="blue"), log, separate=True)
     assert alternative["source"].startswith(source + "?trial=")
     assert reopened.read(source) == record
-    assert [item["title"] for item in reopened.alternatives(source)] == [record["title"], "Another request"]
+    alternatives = reopened.alternatives(source)
+    assert [item["title"] for item in alternatives] == [record["title"], "Another request"]
+    assert [(item["team"], item["fork_tick"], item["coached"]) for item in alternatives] == [
+        ("yellow", 90, True), ("blue", 90, True),
+    ]
 
 
 def test_new_controller_branches_from_the_recorded_build(change_tool, tmp_path, monkeypatch):

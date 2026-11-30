@@ -181,7 +181,11 @@ input[type="range"] { width: 100%; margin: 7px 0 8px; accent-color: var(--mint);
 #scrub { min-width: 0; height: 14px; margin: 0; }
 .watch-controls { position: relative; display: grid; grid-template-columns: auto minmax(0, 1fr) auto auto; align-items: center; gap: 8px; }
 #watch-label { color: var(--muted); font-size: 11px; font-weight: 650; }
-.choice-menu { min-width: 0; }
+.choice-menu {
+  min-width: 0;
+  -webkit-user-select: none;
+  user-select: none;
+}
 .choice-menu > summary { display: flex; justify-content: space-between; gap: 10px; min-height: 34px; padding: 6px 10px; background: var(--panel2); color: var(--text); font-size: 12px; }
 .choice-menu > summary span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .choice-menu > summary::after { flex: none; }

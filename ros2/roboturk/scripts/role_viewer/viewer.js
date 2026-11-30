@@ -21,9 +21,9 @@ const clipDownload = byId("clip-download");
 const clipStatus = byId("clip-status");
 const clipNote = byId("clip-note");
 const changeCreate = byId("change-create");
-const changeController = byId("change-controller");
+const changeController = createChoiceMenu(byId("change-controller"), updateChangeController);
 const branchControllers = match.branch_controllers ?? [];
-const trialController = byId("trial-controller");
+const trialController = createChoiceMenu(byId("trial-controller"), showControllerReport);
 const tryController = byId("try-controller");
 const requestChangeButton = byId("review-change");
 const coachingWorkspace = byId("coaching-workspace");
@@ -380,15 +380,16 @@ function mainController(team) {
 
 function selectControllerForTeam(picker, team, requested) {
   const current = mainController(team);
-  picker.replaceChildren(...branchControllers.map(release => new Option(
-    `${controllerName(release)}${release.id === current?.id ? " · Current" : ""}`, release.id
-  )));
+  const choices = branchControllers.map(release => ({
+    id: release.id,
+    label: `${controllerName(release)}${release.id === current?.id ? " · Current" : ""}`,
+  }));
   const available = id => branchControllers.some(release => release.id === id);
   if (picker === changeController && !available(current?.id)) {
-    picker.add(new Option(current ? `${controllerName(current)} · Current` : "Current match build", ""));
+    choices.push({ id: "", label: current ? `${controllerName(current)} · Current` : "Current match build" });
   }
-  const base = available(requested) ? requested : available(current?.id) ? current.id : null;
-  if (base !== null || picker === changeController) picker.value = base ?? "";
+  const base = available(requested) ? requested : available(current?.id) ? current.id : "";
+  picker.setOptions(choices, base);
 }
 
 function appendControllerReport(box, release) {
@@ -1064,7 +1065,7 @@ function render() {
   updateControllerLabels(frame);
   byId("field-view").toggleAttribute("data-active", forecastEnabled || solo || !byId("show-all").disabled);
   playButton.disabled = !frame || (livePage && following && !finished);
-  setRateMenuDisabled(playButton.disabled);
+  rateMenu.setDisabled(playButton.disabled);
   scrub.disabled = !frame;
   clipToggle.disabled = !frame;
   forecastToggle.hidden = !match.forecast;
@@ -1424,7 +1425,7 @@ const playbackRates = Array.from({ length: 8 }, (_, index) => {
   const id = (index + 1) / 4;
   return { id, label: `${id}×` };
 });
-const setRateMenuDisabled = createPlaybackMenu(byId("playback-rate"), playbackRates, playbackRate, (rate) => {
+const rateMenu = createChoiceMenu(byId("playback-rate"), (rate) => {
   if (playing) {
     const now = performance.now();
     playbackStart = playbackTime(now);
@@ -1432,6 +1433,7 @@ const setRateMenuDisabled = createPlaybackMenu(byId("playback-rate"), playbackRa
   }
   playbackRate = rate;
 });
+rateMenu.setOptions(playbackRates, playbackRate);
 
 const openMenus = ".toolbar-menu[open], #field-info[open], .gauge-info[open], #motion-settings[open]";
 document.addEventListener("click", (event) => {
@@ -1486,7 +1488,6 @@ coachExample.addEventListener("click", () => {
   updateClipRange();
 });
 clipNote.addEventListener("input", () => { if (clipNote.value.trim() !== relayIntent) useCoachExample = false; });
-changeController.addEventListener("change", updateChangeController);
 byId("change-team").addEventListener("change", event => {
   selectControllerForTeam(changeController, event.target.value);
   updateChangeController();
@@ -1503,7 +1504,7 @@ showCoachingDraft();
 if (match.decision_timeline && replayQuery.get("workspace") === "branches") showCoachingSection("branch-tools");
 
 function showControllerPanel(trigger) {
-  if (!trialController.options.length) {
+  if (trialController.value === undefined) {
     const timeline = match.decision_timeline;
     const team = timeline?.team;
     if (team) byId("trial-team").value = team;
@@ -1535,7 +1536,6 @@ for (const button of coachingSections) {
     else showCoachingSection(section);
   });
 }
-trialController.addEventListener("change", showControllerReport);
 byId("trial-team").addEventListener("change", event => {
   selectControllerForTeam(trialController, event.target.value);
   showControllerReport();

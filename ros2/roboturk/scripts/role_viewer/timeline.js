@@ -1,34 +1,42 @@
 "use strict";
 
-function createPlaybackMenu(menu, options, selected, choose) {
+function createChoiceMenu(menu, choose) {
   const summary = menu.querySelector("summary");
   const value = summary.lastElementChild;
-  const panel = menu.querySelector(".playback-menu-options");
+  const panel = menu.querySelector(".choice-menu-options");
+  let options = [];
+  let selected;
   let disabled;
-  const buttons = options.map(({ id, label }) => {
-    const button = document.createElement("button");
-    button.type = "button";
-    button.textContent = label;
-    button.addEventListener("click", () => {
-      menu.open = false;
-      summary.focus();
-      if (id === selected) return;
-      selected = id;
-      updateSelection();
-      choose(id);
+
+  function setOptions(choices, initial) {
+    menu.open = false;
+    selected = choices.some(({ id }) => id === initial) ? initial : choices[0]?.id;
+    options = choices.map(({ id, label }) => {
+      const button = document.createElement("button");
+      button.type = "button";
+      button.textContent = label;
+      button.addEventListener("click", () => {
+        menu.open = false;
+        summary.focus();
+        if (id === selected) return;
+        selected = id;
+        updateSelection();
+        choose(id);
+      });
+      return { id, label, button };
     });
-    return button;
-  });
-  panel.append(...buttons);
+    panel.replaceChildren(...options.map(({ button }) => button));
+    updateSelection();
+    setDisabled(options.length < 2);
+  }
 
   function updateSelection() {
-    for (const [index, option] of options.entries()) {
-      const current = option.id === selected;
-      buttons[index].toggleAttribute("data-selected", current);
-      if (current) {
-        value.textContent = option.label;
-        buttons[index].setAttribute("aria-current", "true");
-      } else buttons[index].removeAttribute("aria-current");
+    value.textContent = options.find(({ id }) => id === selected)?.label ?? "—";
+    for (const { id, button } of options) {
+      const current = id === selected;
+      button.toggleAttribute("data-selected", current);
+      if (current) button.setAttribute("aria-current", "true");
+      else button.removeAttribute("aria-current");
     }
   }
 
@@ -49,16 +57,15 @@ function createPlaybackMenu(menu, options, selected, choose) {
   menu.addEventListener("keydown", (event) => {
     if (disabled || !["ArrowDown", "ArrowUp"].includes(event.key)) return;
     event.preventDefault();
-    const index = buttons.indexOf(document.activeElement);
+    const index = options.findIndex(({ button }) => button === document.activeElement);
     const step = event.key === "ArrowDown" ? 1 : -1;
     const next = index < 0 ? options.findIndex(option => option.id === selected)
-      : (index + step + buttons.length) % buttons.length;
+      : (index + step + options.length) % options.length;
     menu.open = true;
-    buttons[next]?.focus();
+    options[next]?.button.focus();
   });
-  updateSelection();
-  setDisabled(options.length < 2);
-  return setDisabled;
+  setDisabled(true);
+  return { setOptions, setDisabled, focus: () => summary.focus(), get value() { return selected; } };
 }
 
 function createTimelineControls(match, currentFrame, currentRobot, timeText) {
@@ -100,11 +107,12 @@ function createTimelineControls(match, currentFrame, currentRobot, timeText) {
     const name = trial.title.startsWith(prefix) ? trial.title.slice(prefix.length) : trial.title;
     choices.push({ id, label: `${team} ${kind} · ${name}` });
   }
-  createPlaybackMenu(byId("watch-source"), choices, onBranch ? variant : "main", (id) => {
+  const watchMenu = createChoiceMenu(byId("watch-source"), (id) => {
     const target = alternatives.get(id);
     if (target) show(true, target.fork_tick, id);
     else show(false, Math.min(currentFrame(), timeline?.parent_last ?? currentFrame()));
   });
+  watchMenu.setOptions(choices, onBranch ? variant : "main");
 
   if (timeline) {
     const run = byId("timeline-run");

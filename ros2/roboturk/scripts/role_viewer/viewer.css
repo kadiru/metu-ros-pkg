@@ -100,7 +100,8 @@ h3 { margin-bottom: 5px; font-size: 12px; font-weight: 650; color: var(--muted);
 .controller-tools { display: flex; align-items: center; flex-wrap: wrap; gap: 6px; }
 .controller-panel { min-width: 0; }
 .controller-fields { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 7px; }
-.controller-fields label { display: grid; gap: 4px; color: var(--muted); font-size: 11px; }
+.controller-fields label, .controller-choice { display: grid; gap: 4px; color: var(--muted); font-size: 11px; }
+.controller-choice { min-width: 0; }
 .controller-report { display: grid; gap: 5px; margin: 10px 0; font-size: 12px; overflow-wrap: anywhere; }
 .controller-report :is(h3, h4, p, ul), #controller-status { margin: 0; }
 .controller-report ul { padding-left: 17px; }
@@ -180,19 +181,19 @@ input[type="range"] { width: 100%; margin: 7px 0 8px; accent-color: var(--mint);
 #scrub { min-width: 0; height: 14px; margin: 0; }
 .watch-controls { position: relative; display: grid; grid-template-columns: auto minmax(0, 1fr) auto auto; align-items: center; gap: 8px; }
 #watch-label { color: var(--muted); font-size: 11px; font-weight: 650; }
-.playback-menu { min-width: 0; }
-.playback-menu > summary { display: flex; justify-content: space-between; gap: 10px; min-height: 34px; padding: 6px 10px; background: var(--panel2); color: var(--text); font-size: 12px; }
-.playback-menu > summary span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.playback-menu > summary::after { flex: none; }
-.playback-menu > summary[aria-disabled="true"] { cursor: default; }
-.playback-menu > summary[aria-disabled="true"]::after { display: none; }
-.playback-menu-options { display: grid; gap: 3px; top: auto; bottom: calc(100% + 5px); max-height: min(40dvh, 240px); overflow: auto; padding: 5px; }
-.playback-menu-options button { width: 100%; min-height: 32px; border-color: transparent; background: transparent; text-align: left; overflow-wrap: anywhere; }
-.playback-menu-options button:hover, .playback-menu-options button:focus-visible { background: var(--panel2); }
-.playback-menu-options button[data-selected] { color: var(--mint); background: #20332d; }
-#watch-source .playback-menu-options { inset-inline: 0; min-width: 0; }
+.choice-menu { min-width: 0; }
+.choice-menu > summary { display: flex; justify-content: space-between; gap: 10px; min-height: 34px; padding: 6px 10px; background: var(--panel2); color: var(--text); font-size: 12px; }
+.choice-menu > summary span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.choice-menu > summary::after { flex: none; }
+.choice-menu > summary[aria-disabled="true"] { cursor: default; }
+.choice-menu > summary[aria-disabled="true"]::after { display: none; }
+.choice-menu-options { display: grid; gap: 3px; inset-inline: 0; min-width: 0; max-height: min(40dvh, 240px); overflow: auto; padding: 5px; }
+.choice-menu-options button { width: 100%; min-height: 32px; border-color: transparent; background: transparent; text-align: left; overflow-wrap: anywhere; }
+.choice-menu-options button:hover, .choice-menu-options button:focus-visible { background: var(--panel2); }
+.choice-menu-options button[data-selected] { color: var(--mint); background: #20332d; }
+.playback .choice-menu-options { top: auto; bottom: calc(100% + 5px); }
 #playback-rate { min-width: 72px; }
-#playback-rate .playback-menu-options { inset-inline: 0 auto; min-width: 78px; }
+#playback-rate .choice-menu-options { inset-inline: 0 auto; min-width: 78px; }
 #timeline-fork { min-height: 34px; padding: 5px 9px; font-size: 11px; }
 .history-menu { position: static; }
 .history-menu > summary { display: grid; place-items: center; width: 23px; min-height: 23px; padding: 0; border-radius: 50%; }
@@ -421,6 +422,6 @@ button.primary:hover { background: #c1eed3; }
   #timeline-fork { grid-column: 2 / -1; justify-self: end; }
 }
 @media (pointer: coarse) {
-  .playbar button, .playbar .playback-menu > summary, .roster-id { min-height: 44px; }
+  .playbar button, .playbar .choice-menu > summary, .roster-id { min-height: 44px; }
   #prev, #next { min-width: 44px; }
 }

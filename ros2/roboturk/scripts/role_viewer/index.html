@@ -85,9 +85,9 @@
             </div>
             <section id="watch-controls" class="watch-controls" aria-label="Replay source" hidden>
               <span id="watch-label">Watching</span>
-              <details id="watch-source" class="toolbar-menu playback-menu">
+              <details id="watch-source" class="toolbar-menu choice-menu">
                 <summary aria-labelledby="watch-label watch-value"><span id="watch-value">Main match</span></summary>
-                <div class="toolbar-popover playback-menu-options" role="group" aria-label="Replay choices"></div>
+                <div class="toolbar-popover choice-menu-options" role="group" aria-label="Replay choices"></div>
               </details>
               <details class="toolbar-menu history-menu" id="main-history-menu">
                 <summary aria-label="Main match controller history" title="Main match controller history">i</summary>
@@ -100,11 +100,11 @@
             <input id="scrub" type="range" aria-label="Replay position" min="0" max="0" value="0">
             <div class="playbar">
               <button class="primary" id="play" type="button">Play</button>
-              <details id="playback-rate" class="toolbar-menu playback-menu">
+              <details id="playback-rate" class="toolbar-menu choice-menu">
                 <summary aria-labelledby="rate-label rate-value">
                   <span id="rate-label" hidden>Playback speed</span><span id="rate-value">1×</span>
                 </summary>
-                <div class="toolbar-popover playback-menu-options" role="group" aria-label="Playback speeds"></div>
+                <div class="toolbar-popover choice-menu-options" role="group" aria-label="Playback speeds"></div>
               </details>
               <button id="prev" type="button" title="Previous marked moment" aria-label="Previous marked moment">‹</button>
               <button id="next" type="button" title="Next marked moment" aria-label="Next marked moment">›</button>
@@ -162,7 +162,13 @@
                   <div class="coach-anchor"><h3>Coach this moment</h3><span id="change-moment" class="label"></span></div>
                   <label>Team<select id="change-team"><option value="blue">Blue</option><option value="yellow">Yellow</option></select></label>
                   <div id="change-controller-fields" class="change-fields" hidden>
-                    <label>Base controller<select id="change-controller"></select></label>
+                    <div class="controller-choice">
+                      <span id="change-controller-label">Base controller</span>
+                      <details id="change-controller" class="toolbar-menu choice-menu">
+                        <summary aria-labelledby="change-controller-label change-controller-value"><span id="change-controller-value">—</span></summary>
+                        <div class="toolbar-popover choice-menu-options" role="group" aria-label="Base controllers"></div>
+                      </details>
+                    </div>
                     <p id="change-controller-dates" class="label" hidden></p>
                   </div>
                   <button id="load-coach-example" type="button" hidden>Use B1 pass example</button>
@@ -183,7 +189,13 @@
           <section id="controller-panel" class="controller-panel" aria-labelledby="controller-toggle" hidden>
             <div class="controller-fields">
               <label>Team<select id="trial-team"><option value="blue">Blue</option><option value="yellow">Yellow</option></select></label>
-              <label>Saved controller<select id="trial-controller"></select></label>
+              <div class="controller-choice">
+                <span id="trial-controller-label">Saved controller</span>
+                <details id="trial-controller" class="toolbar-menu choice-menu">
+                  <summary aria-labelledby="trial-controller-label trial-controller-value"><span id="trial-controller-value">—</span></summary>
+                  <div class="toolbar-popover choice-menu-options" role="group" aria-label="Saved controllers"></div>
+                </details>
+              </div>
             </div>
             <details id="release-history" class="release-history">
               <summary>Controller history</summary>

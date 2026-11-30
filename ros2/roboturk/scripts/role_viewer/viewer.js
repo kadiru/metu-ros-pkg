@@ -749,12 +749,13 @@ function drawRosterDial(plot, yaw, vx, vy, omega, maxSpeed, maxTurn) {
   if (Number.isFinite(yaw) && Math.abs(omega) >= .05) {
     const sign = -Math.sign(omega); // Field +Y points up on the screen.
     const sweep = Math.max(.22, 1.65 * Math.PI * Math.min(1, Math.abs(omega) / maxTurn));
-    const tip = Math.min(3.6, rim * sweep * .7);
+    const end = heading + sign * sweep;
     plot.lineWidth = 1.65;
     plot.strokeStyle = "#e7b5fb";
     plot.beginPath();
-    plot.arc(center, center, rim, heading - sign * sweep, heading, sign < 0);
-    motionArrow(plot, headingX, headingY, heading + sign * Math.PI / 2, 0, tip);
+    plot.arc(center, center, rim, heading, end, sign < 0);
+    motionArrow(plot, center + rim * Math.cos(end), center + rim * Math.sin(end),
+      end + sign * Math.PI / 2, 0, 2.2);
     plot.stroke();
   }
 }

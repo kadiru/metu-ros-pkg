@@ -354,10 +354,14 @@ class SessionRequest(ViewerRequest):
         timelines = self.sessions.timelines
         key = trial_source(url.path, url.query)
         alternatives = timelines.alternatives(url.path)
-        if key == url.path and not timelines.read(key) and alternatives:
-            key = trial_source(url.path, f"trial={alternatives[0]['variant']}")
         record = timelines.read(key)
-        on_branch = record is not None and parse_qs(url.query).get("timeline") == ["branch"]
+        branch_requested = parse_qs(url.query).get("timeline") == ["branch"]
+        if not branch_requested and record and (record.get("archived") or record.get("draft_state") == "discarded"):
+            key, record = url.path, None
+        if key == url.path and not record and alternatives:
+            key = trial_source(url.path, f"trial={alternatives[0]['variant']}")
+            record = timelines.read(key)
+        on_branch = record is not None and branch_requested
         frozen = timelines.directory(url.path) / "parent.json"
         if archive_ready(folder):
             parent = build_data(folder, include_forecast=not on_branch)

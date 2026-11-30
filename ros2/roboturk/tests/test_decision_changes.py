@@ -137,6 +137,9 @@ def test_hoca_remembers_one_candidate_per_recording(change_tool, tmp_path, monke
     assert [(item["team"], item["fork_tick"], item["coached"]) for item in alternatives] == [
         ("yellow", 90, True), ("blue", 90, True),
     ]
+    reopened.save(source, dict(record, archived=True))
+    assert reopened.read(source)["archived"]
+    assert [item["title"] for item in reopened.alternatives(source)] == ["Another request"]
 
 
 def test_new_controller_branches_from_the_recorded_build(change_tool, tmp_path, monkeypatch):

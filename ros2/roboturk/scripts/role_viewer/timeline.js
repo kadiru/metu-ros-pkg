@@ -43,7 +43,8 @@ function createTimelineControls(match, currentFrame, currentRobot, timeText) {
     if (onBranch && !alternatives.has(variant)) alternatives.set(variant, timeline);
     for (const [id, trial] of alternatives) {
       const team = trial.team === "blue" ? "Blue" : "Yellow";
-      const kind = trial.promoted ? "continuation" : trial.draft_state === "editing" ? "draft"
+      const kind = trial.archived || trial.draft_state === "discarded" ? "archived replay"
+        : trial.promoted ? "continuation" : trial.draft_state === "editing" ? "draft"
         : trial.run_mode === "remainder" ? "trial" : "preview";
       const prefix = `${team} · `;
       const name = trial.title.startsWith(prefix) ? trial.title.slice(prefix.length) : trial.title;
@@ -77,15 +78,18 @@ function createTimelineControls(match, currentFrame, currentRobot, timeText) {
         labels.running = "Replaying the rest of the match in Webots…";
         labels.finished = "Replay complete · Local restarts";
       }
-      trialStatus(labels[latest.status], ["failed", "running", "switching"].includes(latest.status));
+      const queued = !onBranch && latest.draft_state === "editing" && latest.status === "awaiting";
+      if (queued) labels.awaiting = "Draft queued. Find it in Watching when you’re ready.";
+      if (latest.archived) labels[latest.status] = "Archived replay";
+      trialStatus(labels[latest.status], queued || ["failed", "running", "switching"].includes(latest.status));
       run.textContent = latest.status === "ready" ? "Run again" : "Run Webots trial";
       run.disabled = ["running", "switching"].includes(latest.status);
-      run.hidden = Boolean(latest.promoted) || draft;
-      remainder.hidden = Boolean(latest.promoted) || draft;
+      run.hidden = Boolean(latest.promoted || latest.archived) || draft;
+      remainder.hidden = run.hidden;
       remainder.disabled = run.disabled;
       draftReplay.disabled = run.disabled;
       byId("draft-discard").disabled = run.disabled;
-      const canUse = !draft && onBranch && latest.resumable && latest.build && !latest.build.working_copy_sha256
+      const canUse = !draft && !latest.archived && onBranch && latest.resumable && latest.build && !latest.build.working_copy_sha256
         && !(match.alternate_trials ?? []).some(trial => trial.promoted);
       promote.hidden = !canUse || Boolean(timeline.selected_controller);
       use.hidden = !canUse || match.locked_game;
@@ -199,7 +203,8 @@ function createTimelineControls(match, currentFrame, currentRobot, timeText) {
     if (["running", "switching", "continuing"].includes(timeline.status)) setTimeout(checkTrial, 750);
   }
 
-  return { open: (frame, trial, options) => show(true, frame, trial, options),
+  return { open: (frame, trial) => show(true, frame, trial),
+    keepWatchingMain: (frame, trial) => show(false, frame, trial),
     requestFromMain: (team, base) => show(false, Math.min(currentFrame(), timeline.parent_last),
       variant, { coach: true, team, base }) };
 }

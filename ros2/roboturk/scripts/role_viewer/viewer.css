@@ -308,7 +308,8 @@ button.primary:hover { background: #c1eed3; }
 .robot-motion, .roster-detail { padding-top: 5px; border-top: 1px solid var(--line); }
 .robot-motion { display: grid; justify-items: center; gap: 3px; }
 .robot-motion canvas { display: block; width: min(100%, var(--dial-size)); height: auto; aspect-ratio: 1; }
-.motion-readings { display: flex; gap: 9px; font-size: 11px; font-weight: 650; line-height: 1.1; font-variant-numeric: tabular-nums; }
+.motion-readings { display: flex; flex-wrap: wrap; justify-content: center; gap: 3px 8px; font-size: 11px; font-weight: 650; line-height: 1.1; font-variant-numeric: tabular-nums; }
+.motion-readings span { white-space: nowrap; }
 .gauge-info { position: absolute; inset: auto 2px var(--dial-size) auto; }
 .gauge-key { inset: auto 0 calc(100% + 4px) auto; display: grid; grid-template-columns: auto minmax(0, 1fr); align-items: baseline; gap: 4px 9px; width: min(220px, calc(100vw - 62px)); margin: 0; color: var(--text); font-size: 11px; }
 .gauge-key dt { font-weight: 650; }

@@ -561,8 +561,8 @@ async function createDecisionBranch() {
     });
     const payload = await response.json();
     if (response.ok) {
-      timelineControls.open(payload.fork_tick, new URL(payload.source, location.origin).searchParams.get("trial"),
-        { workspace: true });
+      const trial = new URL(payload.source, location.origin).searchParams.get("trial");
+      timelineControls.keepWatchingMain(frameIndex, trial);
       return;
     }
     message = payload.error;
@@ -657,10 +657,10 @@ function rosterMotion(robot) {
       const [vx, vy, omega] = velocity ?? [0, 0, 0];
       const speed = Math.hypot(vx, vy);
       const direction = Math.abs(omega) < .05 ? "" : omega > 0 ? "counterclockwise" : "clockwise";
-      travel.textContent = velocity ? speed.toFixed(2) : "—";
-      turn.textContent = velocity ? Math.abs(omega).toFixed(1) : "—";
+      travel.textContent = `${velocity ? speed.toFixed(2) : "—"} m/s`;
+      turn.textContent = `${velocity ? Math.abs(omega).toFixed(1) : "—"} rad/s`;
       const summary = velocity
-        ? `${hasMeasurement ? "Measured" : "Estimated"} travel ${travel.textContent} m/s, turn ${turn.textContent} rad/s${direction ? ` ${direction}` : ""}.`
+        ? `${hasMeasurement ? "Measured" : "Estimated"} travel ${travel.textContent}, turn ${turn.textContent}${direction ? ` ${direction}` : ""}.`
         : "Velocity unavailable at this frame.";
       const heading = Number.isFinite(yaw) ? ` Heading ${Math.round(yaw * 180 / Math.PI)}° from field right.` : "";
       display.setAttribute("aria-label", `${robotName(robot)}. ${summary}${heading}`);

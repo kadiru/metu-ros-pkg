@@ -291,7 +291,8 @@ class DecisionTimelines:
                      run_mode=record.get("run_mode"), draft_state=record.get("draft_state"),
                      team=record["team"], fork_tick=record["fork_tick"],
                      coached=bool(record.get("record")))
-                for variant, key in keys if (record := self.read(key)) and record.get("draft_state") != "discarded"]
+                for variant, key in keys if (record := self.read(key))
+                and not record.get("archived") and record.get("draft_state") != "discarded"]
 
     def read(self, source):
         path = self.directory(source) / "timeline.json"
@@ -478,7 +479,7 @@ class DecisionTimelines:
     def run(self, source, log, samples, config, duration, recorded=None, *, timing=None, full=False):
         with self.lock:
             record = self.read(source)
-            if not record or record.get("promoted") or record.get("draft_state") in ("discarded", "saved"):
+            if not record or record.get("promoted") or record.get("archived") or record.get("draft_state") in ("discarded", "saved"):
                 raise ValueError("Open a candidate timeline that has yet to take over.")
             initial = fork_input(log, samples, record["fork_tick"], config)
             periods = remainder_periods(log, record["fork_tick"], timing or {}) if full else None
@@ -629,7 +630,7 @@ class DecisionTimelines:
             record = self.read(source)
             if record and record.get("draft_state"):
                 raise ValueError("A coaching draft stays on its own timeline. Save it as a controller version.")
-            if not record or not record["resumable"]:
+            if not record or record.get("archived") or not record["resumable"]:
                 raise ValueError(
                     "Run the trial and wait for Webots to pause at the end of the preview."
                 )

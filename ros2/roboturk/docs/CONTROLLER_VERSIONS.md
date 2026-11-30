@@ -24,6 +24,19 @@ Git versions the full controller and its dependencies. Each saved release has a 
 
 The scoreboard shows the controller name and version for both teams. For a candidate continuation, it displays the proposed release or the candidate build commit. The build is also visible in match settings.
 
+### Pass evaluator module
+
+A team can pin `pass_evaluator` in its 5v5 `team_strategies` entry. The installed controllers retain their legacy defaults. Hoca Team and Hoca Local default to `ranked-v1`. Hoca Coordinated defaults to `coordinated-v1`. The experimental `motion-aware-v1` considers a deeper supporting receiver, estimates the lane gap from observed player motion, and screens for space at the receiving point. Those scores propose a receiver. The shared carrier skills still decide when a kick can be released.
+
+To compare the ranked and motion-aware evaluators in a saved Hoca match, run the paired Webots replay from a frame with an established carrier. For B1's pass in match `9cda44b067a3`, use frame `92`.
+
+```sh
+PYTHONPATH=src/roboturk_core:src/roboturk_ros python scripts/compare_pass_evaluators.py \
+  runs/controller-version-sessions 9cda44b067a3 92
+```
+
+The harness reconstructs the same recorded start for both runs, verifies identical native starting positions and ball velocity, and uses the same opponent, settings, and software build. Hoca adds both trials to **Watching**. Use **Compare pass evaluators** to jump to the initial choice, release, or outcome. Expand a pass event or evaluator pick to see the score and rejection reason for each receiver. The short replay uses reconstructed simulator state and local restarts.
+
 ## Connect a change to its evidence
 
 Use [a decision change request](DECISION_CHANGES.md) to open a candidate branch from a replay moment and work out the version bump from the final scope.

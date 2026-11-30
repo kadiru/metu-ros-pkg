@@ -127,6 +127,7 @@ def match(sim, folder, cfg, receiver=None, vision=None, telemetry_stream=None):
     tactics = FiveRoles()
     if fork and fork["owner"] is not None and possession(w, keys[fork["owner"]], CFG):
         tactics.control = keys[fork["owner"]]
+        tactics.last_touch = w.time
     tackle = BallSideTackle(**cfg["tackle_policy"]) if cfg.get("tackle_policy") else None
     if tackle and cfg.get("pivot_fetch"):
         tackle = PivotFetch(tackle)
@@ -161,6 +162,7 @@ def match(sim, folder, cfg, receiver=None, vision=None, telemetry_stream=None):
         robot_contacts = 0
         minimum_robot_gap = float("inf")
     previous_referee = None
+    previous_pass_choices = {}
     prepared_kickoff = None
     awaiting_team = None
     saw_restart = False
@@ -383,6 +385,7 @@ def match(sim, folder, cfg, receiver=None, vision=None, telemetry_stream=None):
         allocation = {} if cfg.get("role_audit") else None
         tasks = {} if allocation is not None else None
         decisions = {} if allocation is not None else None
+        pass_audit = {} if allocation is not None else None
         if positioning:
             if isinstance(formation, IndependentKickoffs):
                 stamp = origin + (sim.getTime() - start_time) + camera_delay
@@ -441,6 +444,7 @@ def match(sim, folder, cfg, receiver=None, vision=None, telemetry_stream=None):
                 allocation_audit=allocation,
                 task_audit=tasks,
                 decision_audit=decisions,
+                pass_audit=pass_audit,
                 strategies=strategies,
                 motion_configs=motion_configs,
                 practice_pace=limit_feed is not None,
@@ -624,6 +628,7 @@ def match(sim, folder, cfg, receiver=None, vision=None, telemetry_stream=None):
             contact_masks.extend(np.sum(contacts * pair_bits, axis=1, dtype=np.uint64))
         if restart:
             restart.applied(backend.last_kick_events)
+        audited_kicks = set()
         for k, launch, speed in backend.last_kick_events:
             command = bounded(out[k], motion_configs[k.team])
             event = dict(
@@ -648,6 +653,10 @@ def match(sim, folder, cfg, receiver=None, vision=None, telemetry_stream=None):
             if k in planned:
                 tactics.flight = replace(planned[k], launch_speed=speed)
                 event["receiver"] = keys.index(planned[k].receiver)
+                review = (pass_audit or {}).get(k)
+                if review and review.choice and review.choice.receiver == planned[k].receiver:
+                    event["pass_evaluation"] = review.telemetry()
+                    audited_kicks.add(k)
                 if event["event"] == "shot":
                     event["event"] = "pass"
             else:
@@ -657,6 +666,12 @@ def match(sim, folder, cfg, receiver=None, vision=None, telemetry_stream=None):
                 tactics.spin.turn = None
             events.append(event)
             kick_trace.start(event, launch, events)
+        pass_choices = {actor: review.choice.receiver for actor, review in (pass_audit or {}).items() if review.choice}
+        for actor, target_key in pass_choices.items():
+            if actor not in audited_kicks and previous_pass_choices.get(actor) != target_key:
+                events.append(dict(tick=tick, event="pass_choice", actor=keys.index(actor),
+                                   receiver=keys.index(target_key), pass_evaluation=pass_audit[actor].telemetry()))
+        previous_pass_choices = pass_choices
         for sample in backend.last_substep_worlds:
             kick_trace.sample(tick, sample, events)
         if kickoff_kick and kickoff_kick.kicked and not kickoff_kick.second_touch:

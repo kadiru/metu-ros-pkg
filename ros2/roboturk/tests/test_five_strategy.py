@@ -7,6 +7,7 @@ from roboturk.five_decision import CONTROLLERS
 from roboturk.five_roles import FiveRoles, kickoff
 from roboturk.five_strategy import BALANCED, decode_strategies, describe_play
 from roboturk.model import RobotKey, Skill
+from roboturk.pass_evaluation import MOTION_AWARE, RANKED
 
 
 def test_playbooks_change_target_geometry_and_independent_pass_triggers():
@@ -103,3 +104,36 @@ def test_coordinated_switches_receiver_when_a_moving_defender_blocks_the_first_l
     assert baseline.intent.receiver == RobotKey("blue", 2)
     assert coordinated.intent.skill == Skill.PASS
     assert coordinated.intent.receiver == RobotKey("blue", 3)
+
+
+@pytest.mark.parametrize("sign", [1, -1])
+def test_pass_evaluator_can_swap_for_one_team_and_explain_a_negative_progress_outlet(sign):
+    world = kickoff(12, "blue", sign)
+    positions = {
+        ("blue", 1): (-1.25, -1.50), ("blue", 2): (-1.25, 2.68),
+        ("blue", 3): (-2.48, -0.66), ("blue", 4): (0.05, 0.16),
+        ("yellow", 0): (4.23, 0.0), ("yellow", 1): (2.8, 0.0),
+        ("yellow", 2): (3.1, -1.2), ("yellow", 3): (3.2, 1.2),
+        ("yellow", 4): (-0.9, -1.08),
+    }
+    robots = tuple(replace(r, x=sign * positions[r.key.team, r.key.id][0],
+                           y=sign * positions[r.key.team, r.key.id][1])
+                   if (r.key.team, r.key.id) in positions else r for r in world.robots)
+    world = replace(world, robots=robots, ball=replace(world.ball, x=-1.17 * sign, y=-1.42 * sign))
+    carrier = world.robot(RobotKey("blue", 1))
+    controller = CONTROLLERS["balanced"]
+    entry = dict(strategy="balanced", pass_preference=0)
+    strategies = decode_strategies(dict(blue=entry | {"pass_evaluator": MOTION_AWARE}, yellow=entry))
+    assert strategies["yellow"] == BALANCED
+    old = controller.attack(world, carrier, BALANCED, np.zeros(6), False)
+    new = controller.attack(world, carrier, strategies["blue"], np.zeros(6), False)
+    assert old.intent.receiver == RobotKey("blue", 4)
+    assert old.pass_evaluation.evaluator == RANKED
+    assert new.intent.receiver == RobotKey("blue", 3)
+    audit = new.pass_evaluation.telemetry()
+    blocked = next(option for option in audit["options"] if option["receiver"] == "B4")
+    assert blocked["blocker"] == "Y4"
+    assert blocked["lane_gap_m"] < 0.20
+    assert blocked["rejection"]
+    with pytest.raises(ValueError, match="Unknown pass evaluator"):
+        decode_strategies(dict(blue=entry | {"pass_evaluator": "missing"}, yellow=entry))

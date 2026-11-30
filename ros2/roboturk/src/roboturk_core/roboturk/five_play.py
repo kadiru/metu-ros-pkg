@@ -95,6 +95,7 @@ def commands(
     spin_clearance=0.31,
     controllers=None,
     decisions=None,
+    pass_audit=None,
 ):
     ball = world.ball
     out = {}
@@ -140,6 +141,8 @@ def commands(
             strategy = strategies[team] if strategies else BALANCED
             controller = controllers[team] if controllers else CONTROLLERS[strategy.controller]
             decision = controller.attack(world, r, strategy, weights[team], role == "Keeper")
+            if pass_audit is not None and decision.pass_evaluation is not None:
+                pass_audit[r.key] = decision.pass_evaluation
             pass_now = decision.intent.skill == Skill.PASS
             shoot = decision.intent.skill == Skill.SHOOT
             receiver = decision.intent.receiver
@@ -344,6 +347,7 @@ def open_play(
     controllers=None,
     decision_audit=None,
     pass_intercepts=True,
+    pass_audit=None,
 ):
     """One open-play control tick shared by ordinary matches and paired replays."""
     carrier = None
@@ -420,6 +424,7 @@ def open_play(
         spin_margin,
         controllers=controllers,
         decisions=decision_audit,
+        pass_audit=pass_audit,
     )
     recovering = set()
     if touchline:

@@ -102,7 +102,7 @@ function createTimelineControls(match, currentFrame, currentRobot, timeText) {
     const team = trial.team === "blue" ? "Blue" : "Yellow";
     const kind = trial.archived || trial.draft_state === "discarded" ? "archived replay"
       : trial.promoted ? "continuation" : trial.draft_state === "editing" ? "draft"
-      : trial.run_mode === "remainder" ? "trial" : "preview";
+      : ["remainder", "pass-comparison"].includes(trial.run_mode) ? "trial" : "preview";
     const prefix = `${team} · `;
     const name = trial.title.startsWith(prefix) ? trial.title.slice(prefix.length) : trial.title;
     choices.push({ id, label: `${team} ${kind} · ${name}` });
@@ -147,13 +147,14 @@ function createTimelineControls(match, currentFrame, currentRobot, timeText) {
         labels.running = "Replaying the rest of the match in Webots…";
         labels.finished = "Replay complete · Local restarts";
       }
+      if (latest.run_mode === "pass-comparison") labels.finished = "Matched Webots trial complete";
       const queued = !onBranch && latest.draft_state === "editing" && latest.status === "awaiting";
       if (queued) labels.awaiting = "Draft queued. Find it in Watching when you’re ready.";
       if (latest.archived) labels[latest.status] = "Archived replay";
       trialStatus(labels[latest.status], queued || ["failed", "running", "switching"].includes(latest.status));
       run.textContent = latest.status === "ready" ? "Run again" : "Run Webots trial";
       run.disabled = ["running", "switching"].includes(latest.status);
-      run.hidden = Boolean(latest.promoted || latest.archived) || draft;
+      run.hidden = Boolean(latest.promoted || latest.archived) || draft || latest.run_mode === "pass-comparison";
       remainder.hidden = run.hidden;
       remainder.disabled = run.disabled;
       draftReplay.disabled = run.disabled;

@@ -495,6 +495,44 @@ function showBranchComparison() {
   byId("branch-comparison").hidden = false;
 }
 
+function showPassComparison() {
+  const timeline = match.decision_timeline;
+  const study = timeline?.pass_comparison;
+  if (!study) return;
+  const panel = byId("pass-comparison");
+  const table = panel.querySelector("table");
+  const header = table.insertRow();
+  for (const heading of ["Evaluator", "First choice", "Pass released", "Observed outcome"]) {
+    const cell = document.createElement("th");
+    cell.scope = "col";
+    cell.textContent = heading;
+    header.append(cell);
+  }
+  for (const trial of study.runs) {
+    const row = table.insertRow();
+    const link = (tick, text) => {
+      const anchor = document.createElement("a");
+      const url = new URL(location.pathname, location.href);
+      url.search = new URLSearchParams({ timeline: "branch", trial: trial.variant,
+        frame: timeline.fork_tick + tick, robot: trial.actor });
+      anchor.href = url;
+      anchor.textContent = text;
+      return anchor;
+    };
+    row.insertCell().append(link(trial.decision_tick, trial.label));
+    row.insertCell().textContent = trial.evaluation?.receiver ?? "—";
+    const release = row.insertCell();
+    if (trial.kick_tick !== null) release.append(link(trial.kick_tick, `${trial.actor} → ${trial.receiver}`));
+    else release.textContent = "—";
+    const outcome = row.insertCell();
+    if (trial.outcome_tick !== null) outcome.append(link(trial.outcome_tick, trial.outcome));
+    else outcome.textContent = trial.outcome;
+  }
+  panel.querySelector("p").textContent = `${study.seconds} s from ${replayTime(timeline.fork_time, 2)} · Same starting state and ${teams[study.opponent].label} controller in both trials.`;
+  panel.hidden = false;
+  panel.open = match.active_timeline === "branch";
+}
+
 async function startControllerTrial() {
   pause();
   tryController.disabled = true;
@@ -1500,6 +1538,7 @@ if (match.setup_url || match.controller_versions || match.legacy_controllers) {
   showMainHistory();
 }
 showBranchComparison();
+showPassComparison();
 showCoachingDraft();
 if (match.decision_timeline && replayQuery.get("workspace") === "branches") showCoachingSection("branch-tools");
 

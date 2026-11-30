@@ -57,6 +57,7 @@ class TeamStrategy:
     book: Playbook
     pass_preference: int = 0
     controller: str = "balanced"
+    pass_evaluator: str | None = None
 
     def pass_is_available(self, keeper, pressure, progress):
         return (
@@ -74,10 +75,12 @@ def decode_strategies(config=None):
         return dict.fromkeys(("blue", "yellow"), BALANCED)
     if not isinstance(config, dict) or set(config) != {"blue", "yellow"}:
         raise ValueError("Choose a strategy for both teams.")
+    from .pass_evaluation import PASS_EVALUATORS
+
     strategies = {}
     for team, entry in config.items():
         required = {"strategy", "pass_preference"}
-        if not isinstance(entry, dict) or not required <= entry.keys() <= required | {"controller"}:
+        if not isinstance(entry, dict) or not required <= entry.keys() <= required | {"controller", "pass_evaluator"}:
             raise ValueError("Choose a strategy and pass preference for each team.")
         name, preference = entry["strategy"], entry["pass_preference"]
         controller = entry.get("controller", "balanced")
@@ -90,7 +93,10 @@ def decode_strategies(config=None):
             raise ValueError("Unknown strategy or pass preference.")
         if type(controller) is not str or controller not in DECISION_CONTROLLERS:
             raise ValueError("Unknown decision controller.")
-        strategies[team] = TeamStrategy(PLAYBOOKS[name], preference, controller)
+        evaluator = entry.get("pass_evaluator")
+        if evaluator is not None and (type(evaluator) is not str or evaluator not in PASS_EVALUATORS):
+            raise ValueError("Unknown pass evaluator.")
+        strategies[team] = TeamStrategy(PLAYBOOKS[name], preference, controller, evaluator)
     return strategies
 
 

@@ -141,6 +141,10 @@ def action_events(events, keys):
         if kind == "kick_trace":
             yield [tick, "", kind, keys[event["actor"]][0], event]
             continue
+        if kind == "pass_choice":
+            actor, receiver = event["actor"], event["receiver"]
+            yield [tick, f"{name(actor)} evaluator picks {name(receiver)}", kind, keys[actor][0], event]
+            continue
         details = [event] if "origin" in event else []
         if event.get("spin_turn") and kind in ("pass", "shot"):
             actor = event["actor"]

@@ -10,7 +10,7 @@ from typing import TYPE_CHECKING, Protocol
 
 from .counterpass import clearance, shot_window
 from .model import Intent, Robot, RobotKey, Skill, World
-from .three_recipient import features
+from .pass_evaluation import COORDINATED, PASS_EVALUATORS, RANKED, PassEvaluation, pass_speed, pass_target
 
 if TYPE_CHECKING:
     from numpy.typing import NDArray
@@ -27,6 +27,7 @@ RoleCosts = Mapping[tuple[RobotKey, str], float]
 class AttackDecision:
     intent: Intent
     reason: str = ""
+    pass_evaluation: PassEvaluation | None = None
 
 
 class TeamController(Protocol):
@@ -53,31 +54,11 @@ class TeamController(Protocol):
         ...
 
 
-def pass_target(mate: Robot) -> Point:
-    return (
-        max(-4.22, min(4.22, mate.x + 0.16 * mate.vx)),
-        max(-2.68, min(2.68, mate.y + 0.16 * mate.vy)),
-    )
-
-
-def pass_speed(ball, target, receive):
-    distance = math.hypot(target[0] - ball.x, target[1] - ball.y)
-    return min(2.6, 1.70 + 0.23 * distance) if receive else 2.6
-
-
-def pass_options(world, carrier, weights):
-    team = carrier.key.team
-    sign = world.direction(team)
-    for mate in world.robots:
-        if mate.key.team != team or mate.key == carrier.key or mate.key.id == 0:
-            continue
-        progress = sign * (mate.x - carrier.x)
-        if progress >= -0.60 and 0.72 < math.hypot(mate.x - carrier.x, mate.y - carrier.y) < 4.1:
-            yield float(features(world, carrier, mate) @ weights) + 0.8 * progress, mate, progress
-
-
 class BalancedController:
     assignment_basis = "roster_cost"
+    pass_evaluator = RANKED
+    visible_only = False
+    shot_reason = ""
 
     def lineup(self, eligible, roles, costs):
         return min(eligible, key=lambda order: sum(costs[r.key, n] for r, n in zip(order, roles)))
@@ -114,16 +95,17 @@ class BalancedController:
     def attack(self, world, carrier, strategy, weights, keeper):
         team = carrier.key.team
         ball, sign = world.ball, world.direction(team)
-        others = [r for r in world.robots if r.key != carrier.key]
+        others = [r for r in world.robots if r.key != carrier.key and (r.visible or not self.visible_only)]
         gx, gy, gap = shot_window(ball.x, ball.y, sign, others)
         if sign * (gx - ball.x) < strategy.book.shoot_range and gap > 0.13:
-            return AttackDecision(Intent(Skill.SHOOT, (gx, gy)))
-        pressure = min(math.hypot(r.x - ball.x, r.y - ball.y) for r in others if r.key.team != team)
-        choice = max(pass_options(world, carrier, weights), key=lambda row: row[0], default=None)
-        if choice and strategy.pass_is_available(keeper, pressure, choice[2]):
-            mate = choice[1]
-            return AttackDecision(Intent(Skill.PASS, pass_target(mate), mate.key))
-        return AttackDecision(Intent(Skill.DRIBBLE, (gx, gy)))
+            return AttackDecision(Intent(Skill.SHOOT, (gx, gy)), self.shot_reason)
+        pressure = min((math.hypot(r.x - ball.x, r.y - ball.y) for r in others
+                        if r.key.team != team), default=math.inf)
+        evaluator = PASS_EVALUATORS[strategy.pass_evaluator or self.pass_evaluator]
+        evaluation = evaluator(world, carrier, strategy, weights, keeper, pressure)
+        choice = evaluation.choice
+        intent = Intent(Skill.PASS, choice.target, choice.receiver) if choice else Intent(Skill.DRIBBLE, (gx, gy))
+        return AttackDecision(intent, evaluation.reason, evaluation)
 
 
 class LocalPriorityController(BalancedController):
@@ -136,6 +118,10 @@ class LocalPriorityController(BalancedController):
 
 
 class CoordinatedController(BalancedController):
+    pass_evaluator = COORDINATED
+    visible_only = True
+    shot_reason = "An open shot is within range."
+
     def wings(self, world, team, left, right):
         ball = world.ball
         rivals = [r for r in world.robots if r.visible and r.key.team != team]
@@ -161,41 +147,6 @@ class CoordinatedController(BalancedController):
 
         a, b = max(product(options(left, 1), options(right, -1)), key=pair_value)
         return a[0], b[0]
-
-    def attack(self, world, carrier, strategy, weights, keeper):
-        team = carrier.key.team
-        ball, sign = world.ball, world.direction(team)
-        others = [r for r in world.robots if r.visible and r.key != carrier.key]
-        rivals = [r for r in others if r.key.team != team]
-        gx, gy, gap = shot_window(ball.x, ball.y, sign, others)
-        if sign * (gx - ball.x) < strategy.book.shoot_range and gap > 0.13:
-            return AttackDecision(Intent(Skill.SHOOT, (gx, gy)), "An open shot is within range.")
-        pressure = min((math.hypot(q.x - ball.x, q.y - ball.y) for q in rivals), default=math.inf)
-        options = []
-        for score, mate, progress in pass_options(world, carrier, weights):
-            if not mate.visible or not strategy.pass_is_available(keeper, pressure, progress):
-                continue
-            target = pass_target(mate)
-            blockers = [q for q in others if q.key != mate.key]
-            clearance_m = clearance(ball.x, ball.y, *target, blockers, 2.3)
-            space = min(
-                (
-                    math.hypot(q.x + 0.4 * q.vx - target[0], q.y + 0.4 * q.vy - target[1])
-                    for q in rivals
-                ),
-                default=1.0,
-            )
-            if clearance_m >= 0.20 and space >= 0.32:
-                value = score + 1.4 * min(0.55, clearance_m) + 0.4 * min(0.8, space)
-                options.append((value, mate.key, target))
-        if options:
-            _, receiver, target = max(options, key=lambda row: row[0])
-            jersey = f"{receiver.team[0].upper()}{receiver.id}"
-            return AttackDecision(
-                Intent(Skill.PASS, target, receiver), f"{jersey} has an open passing lane."
-            )
-        return AttackDecision(Intent(Skill.DRIBBLE, (gx, gy)), "Carry while the outlets clear.")
-
 
 CONTROLLERS: dict[str, TeamController] = {
     "balanced": BalancedController(),

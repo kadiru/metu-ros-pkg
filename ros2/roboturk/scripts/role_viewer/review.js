@@ -88,7 +88,9 @@ function createReviewIndex(frames, keys, events, robotName, roleName) {
           && recorded.actor !== recorded.receiver;
         const typedLabel = hasTeammate ? passLabel(type, recorded, robotName) : null;
         const pass = typedLabel ? { actor: recorded.actor, receiver: recorded.receiver } : undefined;
-        add(tick, "event", typedLabel ?? compact, team ? [team] : [], { type, launch, pass, searchText: compact });
+        const passEvaluation = recorded?.pass_evaluation;
+        add(tick, "event", typedLabel ?? compact, team ? [team] : [],
+          { type, launch, pass, passEvaluation, searchText: compact });
       }
     }
   }
@@ -398,6 +400,7 @@ function createMatchReview({
         detail.textContent = description;
         item.append(detail);
       }
+      if (marker.passEvaluation) item.append(passEvaluationDetails(marker.passEvaluation));
       panel.append(item);
     }
     if (coachEvents) {
@@ -409,6 +412,38 @@ function createMatchReview({
       panel.append(coach);
     }
     return panel;
+  }
+
+  function passEvaluationDetails(report) {
+    const box = document.createElement("div");
+    box.className = "pass-evaluation";
+    const heading = document.createElement("strong");
+    heading.textContent = `Pass evaluation · ${report.evaluator}`;
+    const reason = document.createElement("p");
+    reason.textContent = report.reason;
+    const table = document.createElement("table");
+    table.setAttribute("aria-label", "Receiver evaluations");
+    const header = table.insertRow();
+    for (const column of ["Receiver", "Score", "Evaluation"]) {
+      const cell = document.createElement("th");
+      cell.scope = "col";
+      cell.textContent = column;
+      header.append(cell);
+    }
+    for (const option of report.options) {
+      const row = table.insertRow();
+      const selected = option.receiver === report.receiver;
+      row.toggleAttribute("data-picked", selected);
+      row.insertCell().textContent = option.receiver;
+      row.insertCell().textContent = Number.isFinite(option.score) ? option.score.toFixed(2) : "—";
+      const comments = [selected ? "Selected" : option.rejection];
+      if (Number.isFinite(option.lane_gap_m)) {
+        comments.push(option.blocker ? `Lane gap ${option.lane_gap_m.toFixed(2)} m (${option.blocker})` : "No nearby blocker");
+      } else if (Number.isFinite(option.score)) comments.push(`Progress ${option.progress_m.toFixed(2)} m`);
+      row.insertCell().textContent = comments.filter(Boolean).join(" · ");
+    }
+    box.append(heading, reason, table);
+    return box;
   }
 
   function syncExpansion() {

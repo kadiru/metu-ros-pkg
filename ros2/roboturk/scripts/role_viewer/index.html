@@ -84,10 +84,11 @@
               <span id="replay-time"></span>
             </div>
             <section id="watch-controls" class="watch-controls" aria-label="Replay source" hidden>
-              <label for="watch-source">Watching</label>
-              <select id="watch-source">
-                <option value="main">Main match</option>
-              </select>
+              <span id="watch-label">Watching</span>
+              <details id="watch-source" class="toolbar-menu playback-menu">
+                <summary aria-labelledby="watch-label watch-value"><span id="watch-value">Main match</span></summary>
+                <div class="toolbar-popover playback-menu-options" role="group" aria-label="Replay choices"></div>
+              </details>
               <details class="toolbar-menu history-menu" id="main-history-menu">
                 <summary aria-label="Main match controller history" title="Main match controller history">i</summary>
                 <div class="toolbar-popover controller-history" id="main-controller-history"></div>
@@ -99,16 +100,12 @@
             <input id="scrub" type="range" aria-label="Replay position" min="0" max="0" value="0">
             <div class="playbar">
               <button class="primary" id="play" type="button">Play</button>
-              <select id="playback-rate" aria-label="Playback speed">
-                <option value="0.25">0.25×</option>
-                <option value="0.5">0.5×</option>
-                <option value="0.75">0.75×</option>
-                <option value="1" selected>1×</option>
-                <option value="1.25">1.25×</option>
-                <option value="1.5">1.5×</option>
-                <option value="1.75">1.75×</option>
-                <option value="2">2×</option>
-              </select>
+              <details id="playback-rate" class="toolbar-menu playback-menu">
+                <summary aria-labelledby="rate-label rate-value">
+                  <span id="rate-label" hidden>Playback speed</span><span id="rate-value">1×</span>
+                </summary>
+                <div class="toolbar-popover playback-menu-options" role="group" aria-label="Playback speeds"></div>
+              </details>
               <button id="prev" type="button" title="Previous marked moment" aria-label="Previous marked moment">‹</button>
               <button id="next" type="button" title="Next marked moment" aria-label="Next marked moment">›</button>
               <button id="go-live" type="button" hidden>Go live</button>

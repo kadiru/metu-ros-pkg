@@ -12,7 +12,6 @@ const pitchLabel = canvas.getAttribute("aria-label");
 const ctx = canvas.getContext("2d");
 const scrub = byId("scrub");
 const playButton = byId("play");
-const playbackRateSelect = byId("playback-rate");
 const previousButton = byId("prev");
 const nextButton = byId("next");
 const liveButton = byId("go-live");
@@ -142,7 +141,7 @@ let matchFailed = false;
 let feedError = false;
 let solo = false;
 let playing = false;
-let playbackRate = Number(playbackRateSelect.value);
+let playbackRate = 1;
 let playbackStart = 0;
 let animationStart = 0;
 let animationFrame = 0;
@@ -1065,7 +1064,7 @@ function render() {
   updateControllerLabels(frame);
   byId("field-view").toggleAttribute("data-active", forecastEnabled || solo || !byId("show-all").disabled);
   playButton.disabled = !frame || (livePage && following && !finished);
-  playbackRateSelect.disabled = playButton.disabled;
+  setRateMenuDisabled(playButton.disabled);
   scrub.disabled = !frame;
   clipToggle.disabled = !frame;
   forecastToggle.hidden = !match.forecast;
@@ -1421,13 +1420,17 @@ playButton.addEventListener("click", () => {
   animationFrame = window.requestAnimationFrame(animate);
 });
 
-playbackRateSelect.addEventListener("change", () => {
+const playbackRates = Array.from({ length: 8 }, (_, index) => {
+  const id = (index + 1) / 4;
+  return { id, label: `${id}×` };
+});
+const setRateMenuDisabled = createPlaybackMenu(byId("playback-rate"), playbackRates, playbackRate, (rate) => {
   if (playing) {
     const now = performance.now();
     playbackStart = playbackTime(now);
     animationStart = now;
   }
-  playbackRate = Number(playbackRateSelect.value);
+  playbackRate = rate;
 });
 
 const openMenus = ".toolbar-menu[open], #field-info[open], .gauge-info[open], #motion-settings[open]";
@@ -1493,7 +1496,6 @@ controllerEntry.hidden = !branchControllers.length;
 byId("branch-toggle").hidden = !match.decision_timeline;
 if (match.setup_url || match.controller_versions || match.legacy_controllers) {
   byId("watch-controls").hidden = false;
-  byId("watch-source").disabled = byId("watch-source").options.length < 2;
   showMainHistory();
 }
 showBranchComparison();

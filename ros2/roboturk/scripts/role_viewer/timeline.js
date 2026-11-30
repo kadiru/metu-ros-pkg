@@ -1,5 +1,66 @@
 "use strict";
 
+function createPlaybackMenu(menu, options, selected, choose) {
+  const summary = menu.querySelector("summary");
+  const value = summary.lastElementChild;
+  const panel = menu.querySelector(".playback-menu-options");
+  let disabled;
+  const buttons = options.map(({ id, label }) => {
+    const button = document.createElement("button");
+    button.type = "button";
+    button.textContent = label;
+    button.addEventListener("click", () => {
+      menu.open = false;
+      summary.focus();
+      if (id === selected) return;
+      selected = id;
+      updateSelection();
+      choose(id);
+    });
+    return button;
+  });
+  panel.append(...buttons);
+
+  function updateSelection() {
+    for (const [index, option] of options.entries()) {
+      const current = option.id === selected;
+      buttons[index].toggleAttribute("data-selected", current);
+      if (current) {
+        value.textContent = option.label;
+        buttons[index].setAttribute("aria-current", "true");
+      } else buttons[index].removeAttribute("aria-current");
+    }
+  }
+
+  function setDisabled(state) {
+    if (disabled === state) return;
+    disabled = state;
+    summary.setAttribute("aria-disabled", String(state));
+    summary.tabIndex = state ? -1 : 0;
+    if (state) menu.open = false;
+  }
+
+  summary.addEventListener("click", (event) => {
+    if (disabled) event.preventDefault();
+  });
+  menu.addEventListener("focusout", (event) => {
+    if (event.relatedTarget && !menu.contains(event.relatedTarget)) menu.open = false;
+  });
+  menu.addEventListener("keydown", (event) => {
+    if (disabled || !["ArrowDown", "ArrowUp"].includes(event.key)) return;
+    event.preventDefault();
+    const index = buttons.indexOf(document.activeElement);
+    const step = event.key === "ArrowDown" ? 1 : -1;
+    const next = index < 0 ? options.findIndex(option => option.id === selected)
+      : (index + step + buttons.length) % buttons.length;
+    menu.open = true;
+    buttons[next]?.focus();
+  });
+  updateSelection();
+  setDisabled(options.length < 2);
+  return setDisabled;
+}
+
 function createTimelineControls(match, currentFrame, currentRobot, timeText) {
   const timeline = match.decision_timeline;
   const onBranch = match.active_timeline === "branch";
@@ -26,36 +87,36 @@ function createTimelineControls(match, currentFrame, currentRobot, timeText) {
     location.assign(url);
   }
 
+  const byId = (id) => document.getElementById(id);
+  const alternatives = new Map((match.alternate_trials ?? []).map(trial => [trial.variant, trial]));
+  if (onBranch && !alternatives.has(variant)) alternatives.set(variant, timeline);
+  const choices = [{ id: "main", label: "Main match" }];
+  for (const [id, trial] of alternatives) {
+    const team = trial.team === "blue" ? "Blue" : "Yellow";
+    const kind = trial.archived || trial.draft_state === "discarded" ? "archived replay"
+      : trial.promoted ? "continuation" : trial.draft_state === "editing" ? "draft"
+      : trial.run_mode === "remainder" ? "trial" : "preview";
+    const prefix = `${team} · `;
+    const name = trial.title.startsWith(prefix) ? trial.title.slice(prefix.length) : trial.title;
+    choices.push({ id, label: `${team} ${kind} · ${name}` });
+  }
+  createPlaybackMenu(byId("watch-source"), choices, onBranch ? variant : "main", (id) => {
+    const target = alternatives.get(id);
+    if (target) show(true, target.fork_tick, id);
+    else show(false, Math.min(currentFrame(), timeline?.parent_last ?? currentFrame()));
+  });
+
   if (timeline) {
-    const byId = (id) => document.getElementById(id);
     const run = byId("timeline-run");
     const remainder = byId("timeline-remainder");
     const draftReplay = byId("draft-replay");
     const draft = Boolean(timeline.draft_state);
     const promote = byId("timeline-promote");
     const use = byId("timeline-use");
-    const picker = byId("watch-source");
     const watchTrial = byId("watch-trial");
     const status = byId("timeline-status");
     const feedback = byId("trial-feedback");
     document.getElementById("events-title").textContent = onBranch ? "Branch events" : "Match events";
-    const alternatives = new Map((match.alternate_trials ?? []).map(trial => [trial.variant, trial]));
-    if (onBranch && !alternatives.has(variant)) alternatives.set(variant, timeline);
-    for (const [id, trial] of alternatives) {
-      const team = trial.team === "blue" ? "Blue" : "Yellow";
-      const kind = trial.archived || trial.draft_state === "discarded" ? "archived replay"
-        : trial.promoted ? "continuation" : trial.draft_state === "editing" ? "draft"
-        : trial.run_mode === "remainder" ? "trial" : "preview";
-      const prefix = `${team} · `;
-      const name = trial.title.startsWith(prefix) ? trial.title.slice(prefix.length) : trial.title;
-      picker.add(new Option(`${team} ${kind} · ${name}`, id));
-    }
-    picker.value = onBranch ? variant : "main";
-    picker.addEventListener("change", () => {
-      const target = alternatives.get(picker.value);
-      if (target) show(true, target.fork_tick, picker.value);
-      else show(false, Math.min(currentFrame(), timeline.parent_last));
-    });
     watchTrial.hidden = onBranch;
     watchTrial.addEventListener("click", () => show(true, timeline.fork_tick, variant, { workspace: true }));
     byId("branch-name").textContent = timeline.title;

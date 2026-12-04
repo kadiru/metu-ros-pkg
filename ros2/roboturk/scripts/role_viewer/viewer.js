@@ -531,6 +531,27 @@ function showPassComparison() {
   panel.querySelector("p").textContent = `${study.seconds} s from ${replayTime(timeline.fork_time, 2)} · Same starting state and ${teams[study.opponent].label} controller in both trials.`;
   panel.hidden = false;
   panel.open = match.active_timeline === "branch";
+  const watched = panel.open && study.runs.find(trial => trial.variant === match.trial_variant);
+  if (!watched) return;
+  const steps = openingPassSteps(watched, timeline.fork_tick, frames, keys, events, robotName);
+  if (!steps.length) return;
+  const sequence = byId("pass-sequence");
+  sequence.querySelector("summary").textContent = `Opening pass · ${watched.label}`;
+  const list = sequence.querySelector("ol");
+  for (const step of steps) {
+    const item = document.createElement("li");
+    const button = document.createElement("button");
+    button.type = "button";
+    const time = document.createElement("time");
+    time.textContent = replayTime(frames[step.tick].t, 2);
+    const caption = document.createElement("span");
+    caption.textContent = `${step.kind} · ${step.label}`;
+    button.append(time, caption);
+    button.addEventListener("click", () => review.focusPassStep(step));
+    item.append(button);
+    list.append(item);
+  }
+  sequence.hidden = false;
 }
 
 async function startControllerTrial() {

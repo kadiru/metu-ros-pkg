@@ -37,6 +37,8 @@ PYTHONPATH=src/roboturk_core:src/roboturk_ros python scripts/compare_pass_evalua
 
 The harness reconstructs the same recorded start for both runs, verifies identical native starting positions and ball velocity, and uses the same opponent, settings, and software build. Hoca adds both trials to **Watching**. Use **Compare pass evaluators** to jump to the initial choice, release, or outcome. Expand a pass event or evaluator pick to see the score and rejection reason for each receiver. The short replay uses reconstructed simulator state and local restarts.
 
+While watching a trial, expand **Opening pass** to review the recorded receiver choices, the teammate assigned to receive a spin pass, the actual release, and the observed outcome. Each row seeks to its frame and highlights the robots involved. In the motion-aware B1 trial, B3 was the first evaluated choice and remained the Anchor during the initial setup. B4 later became the Spin outlet and was the target of the kick.
+
 ## Connect a change to its evidence
 
 Use [a decision change request](DECISION_CHANGES.md) to open a candidate branch from a replay moment and work out the version bump from the final scope.

@@ -128,6 +128,48 @@ function linkedPassSteps(marker, frames, keys, events, robotName, roleName) {
   return steps;
 }
 
+function openingPassSteps(trial, fork, frames, keys, events, robotName) {
+  const actor = keys.findIndex((_, robot) => robotName(robot) === trial.actor);
+  const receiver = keys.findIndex((_, robot) => robotName(robot) === trial.receiver);
+  if (actor < 0 || !frames[fork]) return [];
+  const release = trial.kick_tick === null ? null : fork + trial.kick_tick;
+  const outcome = trial.outcome_tick === null ? null : fork + trial.outcome_tick;
+  const end = release ?? outcome ?? frames.length - 1;
+  const steps = [];
+  const add = (tick, kind, label, involved) => {
+    if (frames[tick]) steps.push({ tick, kind, label, robots: [actor, involved].filter(robot => robot >= 0) });
+  };
+  for (const [tick, , type, , event] of events) {
+    if (tick >= fork && tick <= end && type === "pass_choice" && event?.actor === actor) {
+      add(tick, "Choice", `Evaluator picks ${robotName(event.receiver)}`, event.receiver);
+    }
+  }
+  // An immediate pass can carry its evaluation on the kick event rather than a separate choice event.
+  const first = keys.findIndex((_, robot) => robotName(robot) === trial.evaluation?.receiver);
+  const decision = fork + trial.decision_tick;
+  if (first >= 0 && !steps.some(step => step.tick === decision)) {
+    add(decision, "Choice", `Evaluator picks ${robotName(first)}`, first);
+  }
+  for (let tick = fork; tick <= end && tick < frames.length; tick++) {
+    const frame = frames[tick];
+    if (frame.restart !== frames[fork].restart || (frame.owner !== null && frame.owner !== actor)) break;
+    const outlet = frame.roles.findIndex((role, robot) => role === "Spin outlet" && keys[robot][0] === keys[actor][0]);
+    if (outlet >= 0 && (tick === fork || frames[tick - 1].roles[outlet] !== "Spin outlet")) {
+      add(tick, "Assignment", `${robotName(outlet)} assigned Spin outlet`, outlet);
+    }
+  }
+  if (release !== null && receiver >= 0) {
+    const kick = events.find(([tick, , , , event]) => tick === release && event?.origin && event.actor === actor);
+    const label = kick ? passLabel(kick[2], kick[4], robotName) : null;
+    add(release, "Release", label ?? `${trial.actor} passes to ${trial.receiver}`, receiver);
+  }
+  if (outcome !== null) {
+    const owner = frames[outcome]?.owner;
+    add(outcome, "Outcome", trial.outcome, keys[owner] && owner !== actor ? owner : receiver);
+  }
+  return steps.sort((a, b) => a.tick - b.tick);
+}
+
 function coachedMoments(forks, frames, groups, team, term, timeText) {
   const moments = new Map();
   for (const { fork_tick: tick, team: color, title } of forks) {
@@ -449,9 +491,9 @@ function createMatchReview({
   function syncExpansion() {
     const rows = groups.get(expandedTick);
     const pass = rows?.find((marker) => marker.pass);
-    if (!rows || (expandedTick !== tick && linkedStep?.tick !== tick) || (linkedStep && !pass)) {
+    if (linkedStep?.tick !== tick) linkedStep = null;
+    if (!rows || (expandedTick !== tick && (!linkedStep || !pass))) {
       expandedTick = null;
-      linkedStep = null;
     }
     const button = expandedTick === null ? null : eventList.querySelector(`.event-entry[data-tick="${expandedTick}"]`);
     const steps = button && pass ? linkedPassSteps(pass, frames, keys, events, robotName, roleName) : [];
@@ -685,6 +727,11 @@ function createMatchReview({
       const target = direction < 0 ? ticks.findLast((index) => index < tick)
         : ticks.find((index) => index > tick);
       if (target !== undefined) seek(target);
+    },
+    focusPassStep(step) {
+      expandedTick = step.tick;
+      linkedStep = step;
+      seek(step.tick);
     },
     collapse() {
       expandedTick = null;

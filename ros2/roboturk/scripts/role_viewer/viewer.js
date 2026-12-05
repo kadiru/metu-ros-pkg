@@ -504,7 +504,7 @@ function showPassComparison() {
   const panel = byId("pass-comparison");
   const table = panel.querySelector("table");
   const header = table.insertRow();
-  for (const heading of ["Evaluator", "First choice", "Pass released", "Observed outcome"]) {
+  for (const heading of ["Version", "First choice", "Pass released", "Observed outcome"]) {
     const cell = document.createElement("th");
     cell.scope = "col";
     cell.textContent = heading;

@@ -1,6 +1,6 @@
 # Controller versions in Hoca
 
-In **Match setup → Practice**, select a controller release independently for Blue and Yellow. The installed families are **Hoca Team**, **Hoca Local**, and **Hoca Coordinated**, each at `1.0.0`. Game mode uses Hoca Team for both teams. The selected playbook and passing preference remain match settings.
+In **Match setup → Practice**, select a controller release independently for Blue and Yellow. The installed families are **Hoca Team**, **Hoca Local**, and **Hoca Coordinated**. Hoca Team includes the original **v1.0.0** and the pass-handoff candidate **v1.1.0**. Game mode uses Hoca Team v1.0.0 for both teams. The selected playbook and passing preference remain match settings.
 
 The [controller catalog](controller-versions.json) gives each release an ID, parent, introduction commit, trigger, changes by layer, dependencies, and links to recorded moments when available. **Controller history** displays the descriptive change title and release notes. The earlier Relay Outlet release appears as **Hoca Lab v1.0.0**, with Relay outlet as its title and its original ID and commit retained.
 
@@ -24,20 +24,33 @@ Git versions the full controller and its dependencies. Each saved release has a 
 
 The scoreboard shows the controller name and version for both teams. For a candidate continuation, it displays the proposed release or the candidate build commit. The build is also visible in match settings.
 
-### Pass evaluator module
+### Pass selection and receiver handoff
 
-A team can pin `pass_evaluator` in its 5v5 `team_strategies` entry. The installed controllers retain their legacy defaults. Hoca Team and Hoca Local default to `ranked-v1`. Hoca Coordinated defaults to `coordinated-v1`. The experimental `motion-aware-v1` considers a deeper supporting receiver, estimates the lane gap from observed player motion, and screens for space at the receiving point. Those scores propose a receiver. The shared carrier skills still decide when a kick can be released.
+A team can pin `pass_evaluator` in its 5v5 `team_strategies` entry. Hoca Team v1.0.0 and Hoca Local default to `ranked-v1`. Hoca Coordinated defaults to `coordinated-v1`. The experimental `motion-aware-v1` considers a deeper supporting receiver, estimates the lane gap from observed player motion, and screens for space at the receiving point.
 
-To compare the ranked and motion-aware evaluators in a saved Hoca match, run the paired Webots replay from a frame with an established carrier. For B1's pass in match `9cda44b067a3`, use frame `92`.
+Hoca Team v1.1.0 uses the motion-aware evaluator and coordinates the pass in the play layer. It assigns the selected teammate **Pass outlet** and keeps that receiver while the carrier protects the ball and lines up. The carrier releases when aligned, the receiver is in position facing the ball, and the lane is clear. The preparation can last up to 1.65 seconds and cancels if possession is lost or the lane becomes unsafe. The existing reception behavior takes over when the flat pass launches.
+
+Run all three versions from a saved Blue possession frame, with the recorded Yellow controller fixed. B1's pass in match `9cda44b067a3` begins at frame 92. Add a fresh-output directory to run the 24-start panel after the recorded case.
 
 ```sh
 PYTHONPATH=src/roboturk_core:src/roboturk_ros python scripts/compare_pass_evaluators.py \
-  runs/controller-version-sessions 9cda44b067a3 92
+  runs/controller-version-sessions 9cda44b067a3 92 \
+  --fresh-output runs/pass-handoff-panel --fresh-seed 39104000 --fresh-starts 24
 ```
 
-The harness reconstructs the same recorded start for both runs, verifies identical native starting positions and ball velocity, and uses the same opponent, settings, and software build. Hoca adds both trials to **Watching**. Use **Compare pass evaluators** to jump to the initial choice, release, or outcome. Expand a pass event or evaluator pick to see the score and rejection reason for each receiver. The short replay uses reconstructed simulator state and local restarts.
+The harness compares the observed opening poses, velocities, ball state, score, and direction for all three runs at each start. All use the same opponent, settings, and software build. Hoca adds the recorded trials to **Watching**. Open **Compare pass evaluators** to review the choice, assignment, release, and outcome or to see the **Fresh matched starts** summary. The original trial reconstructs simulator state from the recording and uses local restarts.
 
-While watching a trial, expand **Opening pass** to review the recorded receiver choices, the teammate assigned to receive a spin pass, the actual release, and the observed outcome. Each row seeks to its frame and highlights the robots involved. In the motion-aware B1 trial, B3 was the first evaluated choice and remained the Anchor during the initial setup. B4 later became the Spin outlet and was the target of the kick.
+In **Opening pass**, each row seeks to its frame and highlights the robots involved. Expand a pass event or evaluator pick to see the score and rejection reason for each receiver. The fresh panel scores the first pass by the opening carrier. A completion requires the intended receiver to be the first other robot to establish possession within 2.5 seconds and before another kick or restart. Interceptions use the same window. Median release time counts the launches that actually occurred.
+
+In the B1 replay, Ranked completed a pass to B4. Motion-aware initially picked B3 and later kicked to B4, where the ball deflected. Hoca Team v1.1.0 assigned B3 at 0:03.68, kicked to B3 at 0:04.28, and B3 established possession at 0:05.72.
+
+| Blue controller | Completed / attempted | Intercepted | Lost before release | Median release |
+| --- | ---: | ---: | ---: | ---: |
+| Ranked | 9/24 | 7 | 0 | 0.82 s |
+| Motion-aware | 13/24 | 1 | 0 | 0.94 s |
+| Pass handoff | 14/21 | 1 | 3 | 0.88 s |
+
+Each row covers the same 24 eight-second Webots starts against Hoca Team v1.0.0 on Yellow. The handoff completed six of eight starts in the layout with two blocked forward lanes. Motion-aware completed four and Ranked completed one in that layout. The [per-start comparison report](../media/match-viewer/pass-handoff-comparison.json) includes the pinned build, exact seeds, outcomes, and contacts.
 
 ## Connect a change to its evidence
 

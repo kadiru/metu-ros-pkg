@@ -79,16 +79,16 @@ def opening_result(trace, actor):
     return dict(base, result=result, outcome=outcome, outcome_tick=takeover)
 
 
-def run_variants(initial, seed, seconds, webots, practice, locations):
+def run_variants(initial, seed, seconds, webots, practice, locations, *, team="blue", variants=VARIANTS):
     baseline = None
     actor = initial["owner"]
-    for variant, label, evaluator in VARIANTS:
+    for variant, label, evaluator in variants:
         run, run_id = locations[variant]
         state = deepcopy(initial)
-        blue = state["options"]["team_strategies"]["blue"]
-        blue["pass_evaluator"] = evaluator
+        strategy = state["options"]["team_strategies"][team]
+        strategy["pass_evaluator"] = evaluator
         if variant == HANDOFF:
-            blue["controller"] = HANDOFF
+            strategy["controller"] = HANDOFF
         run.mkdir(parents=True)
         fork = run / "fork.json"
         fork.write_text(json.dumps(state, allow_nan=False, indent=2) + "\n")
@@ -98,7 +98,7 @@ def run_variants(initial, seed, seconds, webots, practice, locations):
         if practice:
             limits = state["options"]["team_limits"]
             limit_file = run / "limits.json"
-            limit_file.write_text(json.dumps(limits["blue"]) + "\n")
+            limit_file.write_text(json.dumps(limits[team]) + "\n")
             command += ["--practice-limits-file", str(limit_file)]
         with (run / "launch.log").open("w") as output:
             subprocess.run(command, stdout=output, stderr=subprocess.STDOUT, check=True, timeout=90, cwd=STACK)
@@ -114,7 +114,7 @@ def run_variants(initial, seed, seconds, webots, practice, locations):
             raise ValueError(f"The Webots starts differ at {run}")
         if frame["control"] != actor:
             raise ValueError(f"The reconstructed start lost the recorded carrier in {run}")
-        yield dict(opening_result(trace, actor), controller=blue["controller"], evaluator=evaluator,
+        yield dict(opening_result(trace, actor), controller=strategy["controller"], evaluator=evaluator,
                    label=label, variant=run_id, key=variant, totals=match_totals(trace),
                    body_contacts=trace["robot_clearance"]["contact_episodes"],
                    trial_seconds=trace["frames"][-1]["clock"])
@@ -199,39 +199,45 @@ def run_comparison(sessions, match_id, tick, seconds, webots, fresh=None):
         side: dict(strategy="balanced", pass_preference=0, controller=release["implementation"])
         for side, release in versions.items()
     })
-    if (log["keys"][actor][0] != "blue" or versions["blue"]["implementation"] != "balanced"
-            or strategies["blue"].get("pass_evaluator") not in (None, RANKED)):
-        raise ValueError("Choose a Blue possession frame recorded with Hoca Team's ranked baseline.")
+    team, _ = log["keys"][actor]
+    opponent = "yellow" if team == "blue" else "blue"
+    implementation = versions[team]["implementation"]
+    if implementation not in ("balanced", "priority") or strategies[team].get("pass_evaluator") not in (None, RANKED):
+        raise ValueError("Choose a possession frame recorded with a ranked baseline.")
+    if fresh and (team != "blue" or implementation != "balanced"):
+        raise ValueError("The fresh panel starts from a Blue Hoca Team v1.0.0 match configuration.")
+    variants = VARIANTS if implementation == "balanced" else VARIANTS[:2]
     build = source_build(STACK)
-    opponent_evaluator = strategies["yellow"].get("pass_evaluator") or (
-        COORDINATED if strategies["yellow"].get("controller") == "coordinated" else RANKED
+    opponent_evaluator = strategies[opponent].get("pass_evaluator") or (
+        COORDINATED if strategies[opponent].get("controller") == "coordinated" else RANKED
     )
     limits = initial["options"]["team_limits"]
     practice = bool(config.get("practice_limits_file") and limits and limits["blue"] == limits["yellow"])
     timelines = DecisionTimelines(sessions, webots)
     locations = {}
-    for variant, _, _ in VARIANTS:
+    for variant, _, _ in variants:
         run_id = uuid4().hex[:12]
         locations[variant] = timelines.directory(f"{source}?trial={run_id}") / "trial", run_id
-    summaries = list(run_variants(initial, log["seed"], seconds, webots, practice, locations))
+    summaries = list(run_variants(initial, log["seed"], seconds, webots, practice, locations,
+                                  team=team, variants=variants))
     start = log["frames"][tick]["clock"]
-    comparison = dict(team="blue", opponent="yellow", opponent_evaluator=opponent_evaluator,
-                      opponent_version=versions["yellow"]["version"], seconds=seconds, runs=summaries)
+    comparison = dict(team=team, opponent=opponent, opponent_evaluator=opponent_evaluator,
+                      opponent_version=versions[opponent]["version"], seconds=seconds, runs=summaries)
 
     def save_trials():
         for report in summaries:
             release = deepcopy(versions)
             if report["key"] == HANDOFF:
                 release_id = "team-wide@1.1.0"
-                release["blue"] = {"id": release_id, **catalog["releases"][release_id]}
+                release[team] = {"id": release_id, **catalog["releases"][release_id]}
             elif report["key"] != "ranked":
-                release["blue"].update(id=f"{release['blue']['id']}:{MOTION_AWARE}",
-                                       name="Hoca Team · Motion-aware")
-            release["blue"]["pass_evaluator"] = report["evaluator"]
-            release["yellow"]["pass_evaluator"] = opponent_evaluator
+                release[team].update(id=f"{release[team]['id']}:{MOTION_AWARE}",
+                                     name=f"{release[team]['name']} · Motion-aware")
+            release[team]["pass_evaluator"] = report["evaluator"]
+            release[opponent]["pass_evaluator"] = opponent_evaluator
             key = f"{source}?trial={report['variant']}"
-            timelines.save(key, dict(source=key, title=f"Blue · {report['label']}",
-                                     team="blue", status="finished", run="trial", run_mode="pass-comparison",
+            timelines.save(key, dict(source=key, title=f"{team.title()} · {report['label']}",
+                                     team=team, status="finished", run="trial", run_mode="pass-comparison",
                                      fork_tick=tick, fork_time=start, trial_end=start + report["trial_seconds"],
                                      build=build, controller_versions=dict(build=build, teams=release),
                                      pass_comparison=comparison))

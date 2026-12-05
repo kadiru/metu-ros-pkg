@@ -1,6 +1,6 @@
 {
   "format": "roboturk.controller_catalog.v1",
-  "installed": ["team-wide@1.0.0", "local-priority@1.0.0", "coordinated@1.0.0"],
+  "installed": ["team-wide@1.0.0", "team-wide@1.1.0", "local-priority@1.0.0", "coordinated@1.0.0"],
   "components": {
     "strategy": {"name": "Team playbook", "depends_on": ["plays"], "source": "src/roboturk_core/roboturk/five_strategy.py"},
     "plays": {"name": "5v5 plays and restart handoffs", "depends_on": ["roles", "skills"], "source": "src/roboturk_core/roboturk/five_play.py"},
@@ -19,6 +19,23 @@
       "changes": [{"layer": "roles", "description": "Use the existing minimum-cost team assignment."}],
       "depends_on": ["strategy", "plays", "roles"],
       "introduced_by": "9442b694afb7e9f0f58e7de67194690628ae419a",
+      "moments": []
+    },
+    "team-wide@1.1.0": {
+      "name": "Hoca Team",
+      "title": "Pass handoff",
+      "version": "1.1.0",
+      "implementation": "pass-handoff",
+      "parent": "team-wide@1.0.0",
+      "description": "Assign a receiver before release and wait for both robots to get ready.",
+      "trigger": "In match 9cda44b067a3 at 0:03.68, the motion-aware evaluator picked B3. B3 stayed in support and B1 eventually sent a deflected spin pass to B4.",
+      "changes": [
+        {"layer": "roles", "description": "Reserve the evaluated teammate as Pass outlet and give it a receiving pose."},
+        {"layer": "plays", "description": "Keep the receiver fixed during setup, protect the ball under pressure, and cancel the pass when the lane closes or possession is lost."},
+        {"layer": "skills", "description": "Release when the carrier is aligned and the receiver is in position, facing the ball, and moving slowly enough to cushion it."}
+      ],
+      "depends_on": ["strategy", "plays", "roles", "skills"],
+      "introduced_by": "2f878fb0be70e5f60ef3d2b48c15262bf328b265",
       "moments": []
     },
     "local-priority@1.0.0": {

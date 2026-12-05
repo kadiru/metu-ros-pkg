@@ -8,6 +8,7 @@ import random
 from . import field as pitch
 from .five_strategy import BALANCED
 from .model import Ball, Config, Referee, Robot, RobotKey, World, possession
+from .pass_handoff import PassHandoff
 from .spin_release import SpinRelease
 
 CFG = Config(dt=0.04)
@@ -120,6 +121,7 @@ class FiveRoles:
         self.fetch_stalls = {}
         self.fetcher = None
         self.spin = SpinRelease()
+        self.handoff = PassHandoff()
 
     def observe(self, world, tackling=None):
         holders = [r.key for r in world.robots if possession(world, r.key, CFG)]
@@ -191,7 +193,7 @@ class FiveRoles:
             self.flight.team if self.flight else self.control.team if self.control else None
         )
         forced = None
-        spin_outlet = None
+        reserved_outlet = None
         if team_in_control == team:
             phase = "Attack"
             if self.flight:
@@ -217,8 +219,13 @@ class FiveRoles:
                 "Anchor": field(bx - 1.35, by * 0.48),
             }
             turn = self.spin.turn
-            if turn and turn.actor == forced and turn.receiver:
-                spin_outlet = turn.receiver
+            prepared = self.handoff.plan
+            if prepared and prepared.actor == forced:
+                reserved_outlet = prepared.receiver
+                del roles["Anchor"]
+                roles["Pass outlet"] = prepared.pose(world.ball, CFG)[:2]
+            elif turn and turn.actor == forced and turn.receiver:
+                reserved_outlet = turn.receiver
                 del roles["Anchor"]
                 roles["Spin outlet"] = turn.target
         elif team_in_control is not None:
@@ -283,7 +290,7 @@ class FiveRoles:
             order
             for order in permutations(players[1:])
             if (forced is None or order[0].key == forced)
-            and (spin_outlet is None or order[-1].key == spin_outlet)
+            and (reserved_outlet is None or order[-1].key == reserved_outlet)
         )
         match = controller.lineup(allowed, names, costs)
         positions.update({r.key: Assignment(n, roles[n]) for r, n in zip(match, names)})
@@ -293,8 +300,8 @@ class FiveRoles:
             for r, name in zip(match, names, strict=True):
                 previous = self.previous.get(r.key)
                 audit[r.key] = dict(
-                    basis="spin_outlet"
-                    if r.key == spin_outlet
+                    basis=name.lower().replace(" ", "_")
+                    if r.key == reserved_outlet
                     else name.lower()
                     if r.key == forced
                     else controller.assignment_basis,

@@ -8,11 +8,14 @@ from .chip import chip_pass
 from .counterpass import MOTOR, clearance
 from .five_decision import CONTROLLERS, pass_speed
 from .five_receive import carrying
-from .five_roles import CFG, PENALTY_FRONT, PENALTY_HALF_WIDTH, TIMED_ROLES, Flight, limit
+from .five_roles import (
+    CFG, PENALTY_FRONT, PENALTY_HALF_WIDTH, TIMED_ROLES, Flight, legal_off_ball_target, limit,
+)
 from .five_strategy import BALANCED
 from .goal_cover import opposing_holder
-from .model import Command, Skill, possession, unit, wrap
+from .model import Command, Skill, body_vector, possession, unit, wrap
 from .open_motion import steer_team
+from .pass_handoff import PreparedPass
 from .pass_intercept import intercept_pass
 from .pivot_fetch import PivotFetch
 from .tackle_selector import CONTAIN, PIVOT_SIDES, TackleSelector
@@ -21,6 +24,74 @@ from .three_match import filter_commands
 from .timed_motion import QUALIFIED_PACE, inside, plan_team
 from .touchline import recovery_command
 from .three_recipient import move
+
+
+def prepared_lane_open(world, plan, motion, receive):
+    ball = world.ball
+    distance = math.dist((ball.x, ball.y), plan.target)
+    x, y, _ = plan.pose(ball, motion)
+    speed = min(motion.max_kick, pass_speed(ball, plan.target, receive))
+    blockers = (r for r in world.robots if r.visible and r.key not in (plan.actor, plan.receiver))
+    return (
+        ball.visible
+        and world.robot(plan.receiver).visible
+        and 0.65 < distance < 4.1
+        and inside((x, y))
+        and legal_off_ball_target((x, y)) == (x, y)
+        and speed > 0
+        and ground_step(speed, SWITCH_RATIO * speed, 60.0)[0] >= distance + 0.04
+        and clearance(ball.x, ball.y, *plan.target, blockers, speed) >= 0.20
+    )
+
+
+def prepare_receiver(world, tactics, sole, strategy, controller, weights, motion, receive):
+    handoff = tactics.handoff
+    plan = handoff.plan
+    if sole != tactics.control or not sole or sole.id == 0 or tactics.flight:
+        handoff.cancel(world.time)
+        return None
+    if plan and (
+        plan.actor != sole or world.time >= plan.expires
+        or not prepared_lane_open(world, plan, motion, receive)
+    ):
+        handoff.cancel(world.time)
+    if handoff.plan:
+        return None
+    decision = controller.attack(world, world.robot(sole), strategy, weights, False)
+    intent = decision.intent
+    if intent.skill == Skill.PASS and handoff.available(sole, world.time):
+        plan = PreparedPass(sole, intent.receiver, intent.target, world.time + 1.65)
+        if prepared_lane_open(world, plan, motion, receive):
+            handoff.plan = plan
+    return decision
+
+
+def prepared_release(world, actor, plan, motion, receive):
+    ball = world.ball
+    aim = math.atan2(plan.target[1] - ball.y, plan.target[0] - ball.x)
+    error = wrap(aim - actor.yaw)
+    aligned = abs(error) < 0.065 and abs(actor.omega) < 0.50
+    if aligned and plan.receiver_ready(world, motion):
+        speed = min(motion.max_kick, pass_speed(ball, plan.target, receive))
+        flight = Flight(actor.key.team, plan.receiver, plan.target, world.time + (2.15 if receive else 1.65))
+        return Command(dribbler=1, kick=speed), flight, "Release the prepared pass"
+    marker = min(
+        (r for r in world.robots if r.visible and r.key.team != actor.key.team),
+        key=lambda r: math.hypot(ball.x - r.x, ball.y - r.y), default=None,
+    )
+    forward, sideways = body_vector(ball.x - actor.x, ball.y - actor.y, actor.yaw)
+    grip = max(abs(forward - motion.possession_x) / 0.035, abs(sideways) / 0.045)
+    rate = min(4.2, motion.max_omega) * max(0.25, min(1.0, (1.10 - grip) / 0.45))
+    desired = (0.0, 0.0)
+    if marker:
+        gap = math.hypot(ball.x - marker.x, ball.y - marker.y)
+        retreat = 0.76 * max(0.0, min(1.0, (0.65 - gap) / 0.17))
+        ux, uy = unit(ball.x - marker.x, ball.y - marker.y)
+        desired = (retreat * ux, retreat * uy)
+    omega = actor.omega + limit(limit(7.2 * error, rate) - actor.omega, 18 * motion.dt)
+    cmd = track_roller(world, actor, desired, omega, MOTOR)
+    task = "Wait for the receiver" if aligned else "Shield and turn for the pass"
+    return cmd, None, task
 
 
 def turn_release(
@@ -96,6 +167,8 @@ def commands(
     controllers=None,
     decisions=None,
     pass_audit=None,
+    carrier_decision=None,
+    handoff_motion=CFG,
 ):
     ball = world.ball
     out = {}
@@ -107,6 +180,13 @@ def commands(
         role = positions[r.key].role
         tx, ty = positions[r.key].target
         angle = math.atan2(ball.y - r.y, ball.x - r.x)
+        prepared = tactics.handoff.plan
+        if role == "Pass outlet":
+            _, _, yaw = prepared.pose(ball, handoff_motion)
+            out[r.key] = move(r, tx, ty, yaw, speed=0.95)
+            if tasks is not None:
+                tasks[r.key] = "Face the ball and prepare to receive"
+            continue
         if role == "Interceptor":
             interception = tactics.interception
             out[r.key] = interception.command(world, r, motion or CFG, receive)
@@ -140,13 +220,28 @@ def commands(
         ):
             strategy = strategies[team] if strategies else BALANCED
             controller = controllers[team] if controllers else CONTROLLERS[strategy.controller]
-            decision = controller.attack(world, r, strategy, weights[team], role == "Keeper")
+            if prepared and prepared.actor == r.key:
+                cmd, flight, task = prepared_release(world, r, prepared, handoff_motion, receive)
+                out[r.key] = cmd
+                if flight:
+                    passes[r.key] = flight
+                if tasks is not None:
+                    tasks[r.key] = task
+                if decisions is not None:
+                    decisions[r.key] = "Stay with the assigned receiver while the passing lane is open."
+                continue
+            decision = carrier_decision or controller.attack(
+                world, r, strategy, weights[team], role == "Keeper"
+            )
             if pass_audit is not None and decision.pass_evaluation is not None:
                 pass_audit[r.key] = decision.pass_evaluation
             pass_now = decision.intent.skill == Skill.PASS
             shoot = decision.intent.skill == Skill.SHOOT
             receiver = decision.intent.receiver
             gx, gy = decision.intent.target
+            if pass_now and controller.prepare_receiver and r.key.id != 0:
+                pass_now, receiver = False, None
+                gx, gy = 4.54 * sign, 0.0
             chip = (
                 chip_pass(world, r.key, receiver, (gx, gy), chip_motion[team])
                 if chip_motion and pass_now and inside((gx, gy))
@@ -391,6 +486,23 @@ def open_play(
     )
     if not spin_releases or secure is not None:
         tactics.spin.turn = None
+    carrier_decision = None
+    handoff_motion = CFG
+    if sole:
+        team = sole.team
+        strategy = strategies[team] if strategies else BALANCED
+        controller = controllers[team] if controllers else CONTROLLERS[strategy.controller]
+        if controller.prepare_receiver and secure is None:
+            handoff_motion = motion_configs[team] if motion_configs else CFG
+            carrier_decision = prepare_receiver(
+                world, tactics, sole, strategy, controller, weights[team], handoff_motion, receive
+            )
+            if pass_audit is not None and carrier_decision and carrier_decision.pass_evaluation:
+                pass_audit[sole] = carrier_decision.pass_evaluation
+        else:
+            tactics.handoff.cancel(world.time)
+    else:
+        tactics.handoff.cancel(world.time)
     roles, phases = {}, {}
     for team in ("blue", "yellow"):
         phases[team], side = tactics.assign(
@@ -425,6 +537,8 @@ def open_play(
         controllers=controllers,
         decisions=decision_audit,
         pass_audit=pass_audit,
+        carrier_decision=carrier_decision,
+        handoff_motion=handoff_motion,
     )
     recovering = set()
     if touchline:
@@ -438,6 +552,8 @@ def open_play(
                 planned.pop(r.key, None)
                 if tactics.spin.turn and tactics.spin.turn.actor == r.key:
                     tactics.spin.turn = None
+                if tactics.handoff.plan and tactics.handoff.plan.actor == r.key:
+                    tactics.handoff.cancel(world.time)
                 if task_audit is not None:
                     task_audit[r.key] = "Recover along the touchline"
     if policy:

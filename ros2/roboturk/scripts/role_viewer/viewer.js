@@ -69,6 +69,7 @@ const roleTasks = {
   Interceptor: "Meet the opposing pass and secure the ball.",
   Carrier: "Control the ball and advance the attack.",
   Receiver: "Move into the passing lane and bring the pass under control.",
+  "Pass outlet": "Face the carrier and get into position before the pass.",
   "Spin outlet": "Hold the outlet for the spin pass.",
   "Left wing": "Offer an outlet on the left side of the attack.",
   "Right wing": "Offer an outlet on the right side of the attack.",
@@ -92,6 +93,7 @@ const roleTasks = {
 const roleActions = {
   Keeper: "Protect goal", Chaser: "Recover the ball", Presser: "Close down carrier",
   Interceptor: "Meet the pass", Carrier: "Carry the ball", Receiver: "Cushion the pass",
+  "Pass outlet": "Prepare to receive",
   "Spin outlet": "Hold passing lane", "Left wing": "Offer an outlet", "Right wing": "Offer an outlet",
   Anchor: "Stay behind the ball", Marker: "Track an opponent", Screen: "Block the middle",
   Cover: "Protect space behind", "Guard box": "Cover the return lane", "Block outlet": "Cover the outlet",
@@ -102,7 +104,7 @@ const roleActions = {
 const roleColors = {
   Keeper: "#b4b6f1", Chaser: "#84dec5", Presser: "#ffae94",
   Interceptor: "#73d4cb",
-  Carrier: "#ace38c", Receiver: "#86d4fa", "Spin outlet": "#86d4fa", "Left wing": "#8cb0ff", "Right wing": "#b7a3f4",
+  Carrier: "#ace38c", Receiver: "#86d4fa", "Pass outlet": "#86d4fa", "Spin outlet": "#86d4fa", "Left wing": "#8cb0ff", "Right wing": "#b7a3f4",
   Anchor: "#c1d69f", Marker: "#efbf87", Screen: "#ebd18f", Cover: "#edb1a0",
   "Guard box": "#d0a9cf", "Block outlet": "#d9b29b", Contain: "#f8a19e", Outlet: "#97dfb2",
   kickoff: "#b8c7d5", Kickoff: "#9ec5e9", "Kickoff receiver": "#86d4fa", "Kickoff support": "#b7a3f4", "Stand clear": "#9daebc",
@@ -528,9 +530,10 @@ function showPassComparison() {
     if (trial.outcome_tick !== null) outcome.append(link(trial.outcome_tick, trial.outcome));
     else outcome.textContent = trial.outcome;
   }
-  panel.querySelector("p").textContent = `${study.seconds} s from ${replayTime(timeline.fork_time, 2)} · Same starting state and ${teams[study.opponent].label} controller in both trials.`;
+  panel.querySelector("p").textContent = `${study.seconds} s from ${replayTime(timeline.fork_time, 2)} · Same starting state and ${teams[study.opponent].label} controller in every trial.`;
   panel.hidden = false;
   panel.open = match.active_timeline === "branch";
+  if (study.fresh) showFreshPassStarts(study.fresh);
   const watched = panel.open && study.runs.find(trial => trial.variant === match.trial_variant);
   if (!watched) return;
   const steps = openingPassSteps(watched, timeline.fork_tick, frames, keys, events, robotName);
@@ -552,6 +555,29 @@ function showPassComparison() {
     list.append(item);
   }
   sequence.hidden = false;
+}
+
+function showFreshPassStarts(study) {
+  const detail = byId("fresh-pass-starts");
+  const table = detail.querySelector("table");
+  const header = table.createTHead().insertRow();
+  for (const label of ["Blue controller", "Completed", "Intercepted", "Lost before kick", "Median release"]) {
+    const cell = document.createElement("th");
+    cell.scope = "col";
+    cell.textContent = label;
+    header.append(cell);
+  }
+  const body = table.createTBody();
+  for (const result of study.totals) {
+    const row = body.insertRow();
+    const release = result.median_release_s === null ? "—" : `${result.median_release_s.toFixed(2)} s`;
+    for (const value of [result.label, `${result.completed}/${result.attempts}`, result.interceptions,
+      result.pre_release_losses, release]) {
+      row.insertCell().textContent = value;
+    }
+  }
+  detail.querySelector("p").textContent = `${study.starts} Webots starts per controller. Release time is measured from the opening possession.`;
+  detail.hidden = false;
 }
 
 async function startControllerTrial() {
@@ -1034,6 +1060,7 @@ function explain(frame, role, audit, team) {
   if (audit?.basis === "receiver" || role === "Receiver") return "The pass targets this robot, so the controller reserves it.";
   if (role === "Interceptor") return "The defending team has reassigned this robot to the pass.";
   if (role === "Spin outlet") return "The carrier has selected this robot for the spin pass.";
+  if (role === "Pass outlet") return "The carrier is preparing a pass and waiting for this receiver.";
   if (audit?.basis === "carrier" || role === "Carrier") return "This robot has confirmed possession.";
   if (audit?.basis === "contain" || role === "Contain") return "Both robots gripped the ball, so this player drops goal-side.";
   if (audit?.basis === "roster_cost" || audit?.basis === "role_priority") {

@@ -387,6 +387,7 @@ def match(sim, folder, cfg, receiver=None, vision=None, telemetry_stream=None):
         decisions = {} if allocation is not None else None
         pass_audit = {} if allocation is not None else None
         if positioning:
+            tactics.handoff.cancel(w.time)
             if isinstance(formation, IndependentKickoffs):
                 stamp = origin + (sim.getTime() - start_time) + camera_delay
                 kickoff_frame = detection(w, tick, stamp, backend.ball.getPosition()[2])
@@ -414,10 +415,12 @@ def match(sim, folder, cfg, receiver=None, vision=None, telemetry_stream=None):
             phases = dict.fromkeys(TEAMS, "Kickoff")
             planned = {}
         elif placement:
+            tactics.handoff.cancel(w.time)
             out, roles = placement
             phases = {t: "Restart" for t in TEAMS}
             planned = {}
         elif kickoff_kick and not kickoff_kick.in_play and state.command == "NORMAL_START":
+            tactics.handoff.cancel(w.time)
             kicker = kickoff_kick.kicker
             out, roles, planned = kickoff_kick.commands(w, motion_configs[kicker.team], tasks)
             decisions[kicker] = kickoff_kick.reason
@@ -465,6 +468,7 @@ def match(sim, folder, cfg, receiver=None, vision=None, telemetry_stream=None):
                 if allocation is not None:
                     allocation[kicker] = {"basis": "referee"}
         else:
+            tactics.handoff.cancel(w.time)
             tactics.spin.turn = None
             roles = {r.key: Assignment("hold", (r.x, r.y)) for r in w.robots}
             phases = dict.fromkeys(TEAMS, w.referee.value.upper())
@@ -652,6 +656,8 @@ def match(sim, folder, cfg, receiver=None, vision=None, telemetry_stream=None):
                 event.update(event="restart_pass", receiver=keys.index(restart.play.receiver))
             if k in planned:
                 tactics.flight = replace(planned[k], launch_speed=speed)
+                if tactics.handoff.plan and tactics.handoff.plan.actor == k:
+                    tactics.handoff.plan = None
                 event["receiver"] = keys.index(planned[k].receiver)
                 review = (pass_audit or {}).get(k)
                 if review and review.choice and review.choice.receiver == planned[k].receiver:

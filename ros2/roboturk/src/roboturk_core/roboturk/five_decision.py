@@ -10,7 +10,9 @@ from typing import TYPE_CHECKING, Protocol
 
 from .counterpass import clearance, shot_window
 from .model import Intent, Robot, RobotKey, Skill, World
-from .pass_evaluation import COORDINATED, PASS_EVALUATORS, RANKED, PassEvaluation, pass_speed, pass_target
+from .pass_evaluation import (
+    COORDINATED, MOTION_AWARE, PASS_EVALUATORS, RANKED, PassEvaluation, pass_speed, pass_target,
+)
 
 if TYPE_CHECKING:
     from numpy.typing import NDArray
@@ -32,6 +34,7 @@ class AttackDecision:
 
 class TeamController(Protocol):
     assignment_basis: str
+    prepare_receiver: bool
 
     def lineup(
         self, eligible: Iterable[Lineup], roles: tuple[str, ...], costs: RoleCosts
@@ -57,6 +60,7 @@ class TeamController(Protocol):
 class BalancedController:
     assignment_basis = "roster_cost"
     pass_evaluator = RANKED
+    prepare_receiver = False
     visible_only = False
     shot_reason = ""
 
@@ -117,6 +121,11 @@ class LocalPriorityController(BalancedController):
         return min(eligible, key=lambda order: tuple(costs[r.key, n] for r, n in zip(order, roles)))
 
 
+class PassHandoffController(BalancedController):
+    pass_evaluator = MOTION_AWARE
+    prepare_receiver = True
+
+
 class CoordinatedController(BalancedController):
     pass_evaluator = COORDINATED
     visible_only = True
@@ -150,6 +159,7 @@ class CoordinatedController(BalancedController):
 
 CONTROLLERS: dict[str, TeamController] = {
     "balanced": BalancedController(),
+    "pass-handoff": PassHandoffController(),
     "priority": LocalPriorityController(),
     "coordinated": CoordinatedController(),
 }

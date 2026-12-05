@@ -44,6 +44,10 @@ DECISION_CONTROLLERS = {
         "Team-wide assignment",
         "Assign roles together to reduce total travel and role changes.",
     ),
+    "pass-handoff": (
+        "Pass handoff",
+        "Reserve the receiver and wait for a clear lane and receiving pose.",
+    ),
     "priority": ("Local Priority", "Fill each role in order with the best available robot."),
     "coordinated": (
         "Coordinated",

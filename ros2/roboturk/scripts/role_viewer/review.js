@@ -153,9 +153,10 @@ function openingPassSteps(trial, fork, frames, keys, events, robotName) {
   for (let tick = fork; tick <= end && tick < frames.length; tick++) {
     const frame = frames[tick];
     if (frame.restart !== frames[fork].restart || (frame.owner !== null && frame.owner !== actor)) break;
-    const outlet = frame.roles.findIndex((role, robot) => role === "Spin outlet" && keys[robot][0] === keys[actor][0]);
-    if (outlet >= 0 && (tick === fork || frames[tick - 1].roles[outlet] !== "Spin outlet")) {
-      add(tick, "Assignment", `${robotName(outlet)} assigned Spin outlet`, outlet);
+    const outlet = frame.roles.findIndex((role, robot) =>
+      (role === "Spin outlet" || role === "Pass outlet") && keys[robot][0] === keys[actor][0]);
+    if (outlet >= 0 && (tick === fork || frames[tick - 1].roles[outlet] !== frame.roles[outlet])) {
+      add(tick, "Assignment", `${robotName(outlet)} assigned ${frame.roles[outlet]}`, outlet);
     }
   }
   if (release !== null && receiver >= 0) {

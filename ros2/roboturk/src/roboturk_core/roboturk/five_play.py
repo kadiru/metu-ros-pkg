@@ -492,7 +492,7 @@ def open_play(
         team = sole.team
         strategy = strategies[team] if strategies else BALANCED
         controller = controllers[team] if controllers else CONTROLLERS[strategy.controller]
-        if controller.prepare_receiver and secure is None:
+        if controller.prepare_receiver and secure is None and tactics.spin.turn is None:
             handoff_motion = motion_configs[team] if motion_configs else CFG
             carrier_decision = prepare_receiver(
                 world, tactics, sole, strategy, controller, weights[team], handoff_motion, receive

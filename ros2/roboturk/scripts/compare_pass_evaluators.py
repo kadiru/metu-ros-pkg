@@ -2,6 +2,7 @@
 
 import argparse
 from collections import Counter
+from concurrent.futures import ThreadPoolExecutor
 from copy import deepcopy
 import json
 import math
@@ -42,14 +43,18 @@ def opening_result(trace, actor):
                      or frame["restart"] != frames[0]["restart"]), len(frames))
     first = next((e for e in trace["events"] if e.get("actor") == actor and e["tick"] < takeover
                   and e.get("pass_evaluation")), None)
-    kick = next((e for e in trace["events"] if e.get("actor") == actor and e["tick"] < takeover
-                 and e["event"] == "pass"), None)
+    launch = next((e for e in trace["events"] if e.get("actor") == actor and e["tick"] < takeover
+                   and "origin" in e), None)
+    kick = launch if launch and launch["event"] == "pass" else None
     report = first["pass_evaluation"] if first else None
     base = {"actor": robot(actor), "decision_tick": first["tick"] if first else 0,
             "evaluation": report, "kick_tick": kick["tick"] if kick else None,
             "release_s": round(frames[kick["tick"]]["clock"] - frames[0]["clock"], 3) if kick else None,
             "receiver": robot(kick["receiver"]) if kick else None}
     if not kick:
+        if launch:
+            return dict(base, result="other_release", outcome="Shot before a pass was released",
+                        outcome_tick=launch["tick"])
         owner = frames[takeover]["control"] if takeover < len(frames) else None
         lost = owner is not None and keys[owner][0] != keys[actor][0]
         result = f"{robot(owner)} took possession before the pass" if owner not in (None, actor) else "No pass in the opening possession"
@@ -152,15 +157,18 @@ def fresh_start(initial, seed):
                 score=[0, 0])
 
 
-def fresh_panel(output, initial, first_seed, starts, seconds, webots, practice):
+def fresh_panel(output, initial, first_seed, starts, seconds, webots, practice, jobs):
     output.mkdir(parents=True, exist_ok=False)
-    cases = []
-    for seed in range(first_seed, first_seed + starts):
+
+    def play(seed):
         locations = {key: (output / str(seed) / key, None) for key, _, _ in VARIANTS}
-        print(f"Fresh Webots start {seed}", file=sys.stderr, flush=True)
         results = list(run_variants(fresh_start(initial, seed), seed, seconds, webots, practice, locations))
-        cases.append(dict(seed=seed, layout=("open flank", "one blocked lane", "two blocked lanes")[seed % 3],
-                          runs=results))
+        print(f"Finished fresh Webots start {seed}", file=sys.stderr, flush=True)
+        return dict(seed=seed, layout=("open flank", "one blocked lane", "two blocked lanes")[seed % 3],
+                    runs=results)
+
+    with ThreadPoolExecutor(max_workers=jobs) as pool:
+        cases = list(pool.map(play, range(first_seed, first_seed + starts)))
     totals = []
     for key, label, _ in VARIANTS:
         reports = [run for case in cases for run in case["runs"] if run["key"] == key]
@@ -233,7 +241,8 @@ def run_comparison(sessions, match_id, tick, seconds, webots, fresh=None):
           file=sys.stderr, flush=True)
     panel = None
     if fresh:
-        panel = fresh_panel(fresh[0], initial, fresh[1], fresh[2], seconds, webots, practice)
+        output, first_seed, starts, jobs = fresh
+        panel = fresh_panel(output, initial, first_seed, starts, seconds, webots, practice, jobs)
         comparison["fresh"] = {key: value for key, value in panel.items() if key != "cases"}
         save_trials()
     return dict(match_id=match_id, fork_tick=tick, fork_time=start,
@@ -251,14 +260,15 @@ if __name__ == "__main__":
     parser.add_argument("--fresh-output", type=Path, help="Store fresh matched starts in this new directory.")
     parser.add_argument("--fresh-seed", type=int, default=39104000)
     parser.add_argument("--fresh-starts", type=int, default=24)
+    parser.add_argument("--jobs", type=int, default=3, help="Number of fresh Webots starts to run concurrently.")
     args = parser.parse_args()
-    if not re.fullmatch(r"[a-f0-9]{12}", args.match_id) or min(args.seconds, args.fresh_starts) <= 0:
+    if not re.fullmatch(r"[a-f0-9]{12}", args.match_id) or min(args.seconds, args.fresh_starts, args.jobs) <= 0:
         parser.error("Choose a valid match ID and positive trial duration and start count.")
     if args.fresh_output and args.fresh_output.exists():
         parser.error("Choose a new fresh-output directory.")
     webots = args.webots.resolve() if args.webots else webots_path({})
     if not webots:
         parser.error("Choose a Webots executable.")
-    fresh = (args.fresh_output.resolve(), args.fresh_seed, args.fresh_starts) if args.fresh_output else None
+    fresh = (args.fresh_output.resolve(), args.fresh_seed, args.fresh_starts, args.jobs) if args.fresh_output else None
     print(json.dumps(run_comparison(args.sessions.resolve(), args.match_id, args.tick, args.seconds,
                                     webots, fresh), indent=2))

@@ -52,6 +52,30 @@ In the B1 replay, Ranked completed a pass to B4. Motion-aware initially picked B
 
 Each row covers the same 24 eight-second Webots starts against Hoca Team v1.0.0 on Yellow. The handoff completed six of eight starts in the layout with two blocked forward lanes. Motion-aware completed four and Ranked completed one in that layout. The [per-start comparison report](../media/match-viewer/pass-handoff-comparison.json) includes the pinned build, exact seeds, outcomes, and contacts.
 
+### Pre-kick losses
+
+The handoff lost three opening possessions before it could pass. Each loss followed multiple receiver setups and cancellations as Y1 closed on the carrier. The follow-up reruns those three archived Webots openings against the same Yellow controller. It requires identical initial samples for all variants and an exact match to each archived v1.1.0 trajectory.
+
+- **Earlier shielding** starts retreating farther from the defender, based on observed closing motion. The carrier continues shielding during gaps between receiver assignments.
+- **Earlier abort** drops an unready pass if extrapolating 0.32 seconds puts the nearest defender within 0.48 m of the ball. The carrier retreats with the roller on before it considers another pass. An immediately ready pass still needs the original lane and receiving checks.
+
+Use the run directory from the original panel to reproduce the comparison and register it in Hoca.
+
+```sh
+PYTHONPATH=src/roboturk_core:src/roboturk_ros python scripts/compare_pass_pressure.py \
+  runs/controller-version-sessions runs/pass-handoff-final-39104000
+```
+
+Open **Compare pre-kick losses** in any of the registered trials to switch cases, jump between versions, and see who controlled the ball at the original loss time. The comparison uses three selected failures and an eight-second window. It measures recovery from those starts. A trial that keeps possession without kicking is counted as zero completed passes.
+
+| Archived start | v1.1.0 opening | Earlier shielding | Earlier abort |
+| --- | --- | --- | --- |
+| 39104010 | Y1 took the ball at 2.64 s | B3 passed to B4 at 3.00 s. B4 secured it at 4.00 s | B3 kept possession for the full trial |
+| 39104013 | Y1 took the ball at 2.16 s | Blue's keeper gained control at 6.60 s before any pass | B1 kept possession for the full trial |
+| 39104022 | Y1 took the ball at 5.48 s | Y1 took the ball at 4.52 s | B3 kept possession for the full trial |
+
+Earlier abort produced zero kicks in these replays. Earlier shielding completed one opening pass and conceded one earlier turnover. The [per-case report](../media/match-viewer/pass-pressure-comparison.json) records the exact starts, selected outlets, turnovers, and Hoca trial IDs.
+
 ## Connect a change to its evidence
 
 Use [a decision change request](DECISION_CHANGES.md) to open a candidate branch from a replay moment and work out the version bump from the final scope.

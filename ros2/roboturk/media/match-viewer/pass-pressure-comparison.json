@@ -1,0 +1,739 @@
+{
+  "build": {
+    "number": 81,
+    "commit": "b4afe9495b9477cc33bb7b0f5a41c45431e9b4ca",
+    "working_copy_sha256": null
+  },
+  "source_build": {
+    "number": 79,
+    "commit": "122af6298c581105385029c41721a733646effed",
+    "working_copy_sha256": null
+  },
+  "opponent": "team-wide@1.0.0",
+  "seconds": 8,
+  "cases": [
+    {
+      "seed": 39104010,
+      "match": "/matches/3b384e5a1656/",
+      "layout": "open flank",
+      "start_sha256": "53df52163845463dc8748dd14bae58b7d4d6ebe2a8118ceac0d2001efea77f76",
+      "original_loss_tick": 66,
+      "original_loss_s": 2.64,
+      "runs": [
+        {
+          "actor": "B3",
+          "decision_tick": 0,
+          "evaluation": {
+            "evaluator": "motion-aware-v1",
+            "receiver": "B1",
+            "reason": "Highest score among outlets with a clear lane and room to receive.",
+            "options": [
+              {
+                "receiver": "B1",
+                "progress_m": 1.034,
+                "score": 4.176,
+                "rejection": "",
+                "lane_gap_m": 1.5,
+                "receiver_space_m": 0.514,
+                "blocker": null
+              },
+              {
+                "receiver": "B2",
+                "progress_m": -1.2,
+                "score": 3.876,
+                "rejection": "",
+                "lane_gap_m": 1.5,
+                "receiver_space_m": 1.722,
+                "blocker": null
+              },
+              {
+                "receiver": "B4",
+                "progress_m": 1.675,
+                "score": 3.987,
+                "rejection": "",
+                "lane_gap_m": 0.413,
+                "receiver_space_m": 0.776,
+                "blocker": "Y1"
+              }
+            ]
+          },
+          "kick_tick": null,
+          "release_s": null,
+          "receiver": null,
+          "result": "pre_release_loss",
+          "outcome": "Y1 took possession before the pass",
+          "outcome_tick": 66,
+          "controller": "pass-handoff",
+          "evaluator": "motion-aware-v1",
+          "label": "v1.1.0",
+          "variant": "e562a32e607d",
+          "key": "pass-handoff",
+          "totals": {
+            "score": [
+              0,
+              0
+            ],
+            "teams": {
+              "blue": {
+                "goals": 0,
+                "passes": 0,
+                "completed": 0,
+                "shots": 0
+              },
+              "yellow": {
+                "goals": 0,
+                "passes": 1,
+                "completed": 1,
+                "shots": 0
+              }
+            }
+          },
+          "body_contacts": 0,
+          "trial_seconds": 7.96,
+          "control_at_original_loss": "Y1",
+          "first_yellow_tick": 66,
+          "first_yellow_s": 2.64,
+          "carrier_controlled_every_frame": false,
+          "outcome_s": 2.64,
+          "setup_count": 3
+        },
+        {
+          "actor": "B3",
+          "decision_tick": 0,
+          "evaluation": {
+            "evaluator": "motion-aware-v1",
+            "receiver": "B1",
+            "reason": "Highest score among outlets with a clear lane and room to receive.",
+            "options": [
+              {
+                "receiver": "B1",
+                "progress_m": 1.034,
+                "score": 4.176,
+                "rejection": "",
+                "lane_gap_m": 1.5,
+                "receiver_space_m": 0.514,
+                "blocker": null
+              },
+              {
+                "receiver": "B2",
+                "progress_m": -1.2,
+                "score": 3.876,
+                "rejection": "",
+                "lane_gap_m": 1.5,
+                "receiver_space_m": 1.722,
+                "blocker": null
+              },
+              {
+                "receiver": "B4",
+                "progress_m": 1.675,
+                "score": 3.987,
+                "rejection": "",
+                "lane_gap_m": 0.413,
+                "receiver_space_m": 0.776,
+                "blocker": "Y1"
+              }
+            ]
+          },
+          "kick_tick": 75,
+          "release_s": 3.0,
+          "receiver": "B4",
+          "result": "received",
+          "outcome": "B4 received",
+          "outcome_tick": 100,
+          "controller": "pass-early-shield",
+          "evaluator": "motion-aware-v1",
+          "label": "Earlier shielding",
+          "variant": "f79ffe4ea1f1",
+          "key": "pass-early-shield",
+          "totals": {
+            "score": [
+              0,
+              0
+            ],
+            "teams": {
+              "blue": {
+                "goals": 0,
+                "passes": 2,
+                "completed": 2,
+                "shots": 0
+              },
+              "yellow": {
+                "goals": 0,
+                "passes": 0,
+                "completed": 0,
+                "shots": 0
+              }
+            }
+          },
+          "body_contacts": 0,
+          "trial_seconds": 7.96,
+          "control_at_original_loss": "B3",
+          "first_yellow_tick": null,
+          "first_yellow_s": null,
+          "carrier_controlled_every_frame": false,
+          "outcome_s": 4.0,
+          "setup_count": 5
+        },
+        {
+          "actor": "B3",
+          "decision_tick": 0,
+          "evaluation": {
+            "evaluator": "motion-aware-v1",
+            "receiver": "B1",
+            "reason": "Highest score among outlets with a clear lane and room to receive.",
+            "options": [
+              {
+                "receiver": "B1",
+                "progress_m": 1.034,
+                "score": 4.176,
+                "rejection": "",
+                "lane_gap_m": 1.5,
+                "receiver_space_m": 0.514,
+                "blocker": null
+              },
+              {
+                "receiver": "B2",
+                "progress_m": -1.2,
+                "score": 3.876,
+                "rejection": "",
+                "lane_gap_m": 1.5,
+                "receiver_space_m": 1.722,
+                "blocker": null
+              },
+              {
+                "receiver": "B4",
+                "progress_m": 1.675,
+                "score": 3.987,
+                "rejection": "",
+                "lane_gap_m": 0.413,
+                "receiver_space_m": 0.776,
+                "blocker": "Y1"
+              }
+            ]
+          },
+          "kick_tick": null,
+          "release_s": null,
+          "receiver": null,
+          "result": "no_pass",
+          "outcome": "B3 kept the ball through full trial",
+          "outcome_tick": 199,
+          "controller": "pass-early-abort",
+          "evaluator": "motion-aware-v1",
+          "label": "Earlier abort",
+          "variant": "6e5c6b8dd19b",
+          "key": "pass-early-abort",
+          "totals": {
+            "score": [
+              0,
+              0
+            ],
+            "teams": {
+              "blue": {
+                "goals": 0,
+                "passes": 0,
+                "completed": 0,
+                "shots": 0
+              },
+              "yellow": {
+                "goals": 0,
+                "passes": 0,
+                "completed": 0,
+                "shots": 0
+              }
+            }
+          },
+          "body_contacts": 0,
+          "trial_seconds": 7.96,
+          "control_at_original_loss": "B3",
+          "first_yellow_tick": null,
+          "first_yellow_s": null,
+          "carrier_controlled_every_frame": true,
+          "outcome_s": 7.96,
+          "setup_count": 3
+        }
+      ]
+    },
+    {
+      "seed": 39104013,
+      "match": "/matches/4c66c969cc20/",
+      "layout": "open flank",
+      "start_sha256": "e1151b1d04b80554b09d55618b9d31cdd2a63d93de7808cbddc0da2b0af85331",
+      "original_loss_tick": 54,
+      "original_loss_s": 2.16,
+      "runs": [
+        {
+          "actor": "B1",
+          "decision_tick": 0,
+          "evaluation": {
+            "evaluator": "motion-aware-v1",
+            "receiver": "B2",
+            "reason": "Highest score among outlets with a clear lane and room to receive.",
+            "options": [
+              {
+                "receiver": "B2",
+                "progress_m": 1.21,
+                "score": 4.648,
+                "rejection": "",
+                "lane_gap_m": 1.5,
+                "receiver_space_m": 0.768,
+                "blocker": null
+              },
+              {
+                "receiver": "B3",
+                "progress_m": 1.834,
+                "score": 4.081,
+                "rejection": "",
+                "lane_gap_m": 0.351,
+                "receiver_space_m": 0.964,
+                "blocker": "Y1"
+              },
+              {
+                "receiver": "B4",
+                "progress_m": -1.162,
+                "score": 3.669,
+                "rejection": "",
+                "lane_gap_m": 1.5,
+                "receiver_space_m": 1.604,
+                "blocker": null
+              }
+            ]
+          },
+          "kick_tick": null,
+          "release_s": null,
+          "receiver": null,
+          "result": "pre_release_loss",
+          "outcome": "Y1 took possession before the pass",
+          "outcome_tick": 54,
+          "controller": "pass-handoff",
+          "evaluator": "motion-aware-v1",
+          "label": "v1.1.0",
+          "variant": "d800b483859b",
+          "key": "pass-handoff",
+          "totals": {
+            "score": [
+              0,
+              0
+            ],
+            "teams": {
+              "blue": {
+                "goals": 0,
+                "passes": 0,
+                "completed": 0,
+                "shots": 0
+              },
+              "yellow": {
+                "goals": 0,
+                "passes": 1,
+                "completed": 0,
+                "shots": 0
+              }
+            }
+          },
+          "body_contacts": 1,
+          "trial_seconds": 7.962,
+          "control_at_original_loss": "Y1",
+          "first_yellow_tick": 54,
+          "first_yellow_s": 2.16,
+          "carrier_controlled_every_frame": false,
+          "outcome_s": 2.16,
+          "setup_count": 3
+        },
+        {
+          "actor": "B1",
+          "decision_tick": 0,
+          "evaluation": {
+            "evaluator": "motion-aware-v1",
+            "receiver": "B2",
+            "reason": "Highest score among outlets with a clear lane and room to receive.",
+            "options": [
+              {
+                "receiver": "B2",
+                "progress_m": 1.21,
+                "score": 4.648,
+                "rejection": "",
+                "lane_gap_m": 1.5,
+                "receiver_space_m": 0.768,
+                "blocker": null
+              },
+              {
+                "receiver": "B3",
+                "progress_m": 1.834,
+                "score": 4.081,
+                "rejection": "",
+                "lane_gap_m": 0.351,
+                "receiver_space_m": 0.964,
+                "blocker": "Y1"
+              },
+              {
+                "receiver": "B4",
+                "progress_m": -1.162,
+                "score": 3.669,
+                "rejection": "",
+                "lane_gap_m": 1.5,
+                "receiver_space_m": 1.604,
+                "blocker": null
+              }
+            ]
+          },
+          "kick_tick": null,
+          "release_s": null,
+          "receiver": null,
+          "result": "no_pass",
+          "outcome": "B0 took possession before the pass",
+          "outcome_tick": 165,
+          "controller": "pass-early-shield",
+          "evaluator": "motion-aware-v1",
+          "label": "Earlier shielding",
+          "variant": "cb0c68120798",
+          "key": "pass-early-shield",
+          "totals": {
+            "score": [
+              0,
+              0
+            ],
+            "teams": {
+              "blue": {
+                "goals": 0,
+                "passes": 1,
+                "completed": 0,
+                "shots": 0
+              },
+              "yellow": {
+                "goals": 0,
+                "passes": 0,
+                "completed": 0,
+                "shots": 0
+              }
+            }
+          },
+          "body_contacts": 0,
+          "trial_seconds": 7.96,
+          "control_at_original_loss": "B1",
+          "first_yellow_tick": null,
+          "first_yellow_s": null,
+          "carrier_controlled_every_frame": false,
+          "outcome_s": 6.6,
+          "setup_count": 8
+        },
+        {
+          "actor": "B1",
+          "decision_tick": 0,
+          "evaluation": {
+            "evaluator": "motion-aware-v1",
+            "receiver": "B2",
+            "reason": "Highest score among outlets with a clear lane and room to receive.",
+            "options": [
+              {
+                "receiver": "B2",
+                "progress_m": 1.21,
+                "score": 4.648,
+                "rejection": "",
+                "lane_gap_m": 1.5,
+                "receiver_space_m": 0.768,
+                "blocker": null
+              },
+              {
+                "receiver": "B3",
+                "progress_m": 1.834,
+                "score": 4.081,
+                "rejection": "",
+                "lane_gap_m": 0.351,
+                "receiver_space_m": 0.964,
+                "blocker": "Y1"
+              },
+              {
+                "receiver": "B4",
+                "progress_m": -1.162,
+                "score": 3.669,
+                "rejection": "",
+                "lane_gap_m": 1.5,
+                "receiver_space_m": 1.604,
+                "blocker": null
+              }
+            ]
+          },
+          "kick_tick": null,
+          "release_s": null,
+          "receiver": null,
+          "result": "no_pass",
+          "outcome": "B1 kept the ball through full trial",
+          "outcome_tick": 199,
+          "controller": "pass-early-abort",
+          "evaluator": "motion-aware-v1",
+          "label": "Earlier abort",
+          "variant": "2518482b0104",
+          "key": "pass-early-abort",
+          "totals": {
+            "score": [
+              0,
+              0
+            ],
+            "teams": {
+              "blue": {
+                "goals": 0,
+                "passes": 0,
+                "completed": 0,
+                "shots": 0
+              },
+              "yellow": {
+                "goals": 0,
+                "passes": 0,
+                "completed": 0,
+                "shots": 0
+              }
+            }
+          },
+          "body_contacts": 0,
+          "trial_seconds": 7.96,
+          "control_at_original_loss": "B1",
+          "first_yellow_tick": null,
+          "first_yellow_s": null,
+          "carrier_controlled_every_frame": true,
+          "outcome_s": 7.96,
+          "setup_count": 2
+        }
+      ]
+    },
+    {
+      "seed": 39104022,
+      "match": "/matches/d3e0ccd46cf2/",
+      "layout": "open flank",
+      "start_sha256": "62d0764c78e4605ff9f852901092a7336a2799dbd5a7a5fe5b8ae94df33c5ab8",
+      "original_loss_tick": 137,
+      "original_loss_s": 5.48,
+      "runs": [
+        {
+          "actor": "B3",
+          "decision_tick": 0,
+          "evaluation": {
+            "evaluator": "motion-aware-v1",
+            "receiver": "B1",
+            "reason": "Highest score among outlets with a clear lane and room to receive.",
+            "options": [
+              {
+                "receiver": "B1",
+                "progress_m": 1.042,
+                "score": 4.271,
+                "rejection": "",
+                "lane_gap_m": 1.5,
+                "receiver_space_m": 0.625,
+                "blocker": null
+              },
+              {
+                "receiver": "B2",
+                "progress_m": 1.732,
+                "score": 4.103,
+                "rejection": "",
+                "lane_gap_m": 0.43,
+                "receiver_space_m": 0.825,
+                "blocker": "Y1"
+              },
+              {
+                "receiver": "B4",
+                "progress_m": -1.271,
+                "score": 4.13,
+                "rejection": "",
+                "lane_gap_m": 1.5,
+                "receiver_space_m": 1.817,
+                "blocker": null
+              }
+            ]
+          },
+          "kick_tick": null,
+          "release_s": null,
+          "receiver": null,
+          "result": "pre_release_loss",
+          "outcome": "Y1 took possession before the pass",
+          "outcome_tick": 137,
+          "controller": "pass-handoff",
+          "evaluator": "motion-aware-v1",
+          "label": "v1.1.0",
+          "variant": "b091fc937b27",
+          "key": "pass-handoff",
+          "totals": {
+            "score": [
+              0,
+              0
+            ],
+            "teams": {
+              "blue": {
+                "goals": 0,
+                "passes": 0,
+                "completed": 0,
+                "shots": 0
+              },
+              "yellow": {
+                "goals": 0,
+                "passes": 0,
+                "completed": 0,
+                "shots": 0
+              }
+            }
+          },
+          "body_contacts": 0,
+          "trial_seconds": 7.96,
+          "control_at_original_loss": "Y1",
+          "first_yellow_tick": 137,
+          "first_yellow_s": 5.48,
+          "carrier_controlled_every_frame": false,
+          "outcome_s": 5.48,
+          "setup_count": 6
+        },
+        {
+          "actor": "B3",
+          "decision_tick": 0,
+          "evaluation": {
+            "evaluator": "motion-aware-v1",
+            "receiver": "B1",
+            "reason": "Highest score among outlets with a clear lane and room to receive.",
+            "options": [
+              {
+                "receiver": "B1",
+                "progress_m": 1.042,
+                "score": 4.271,
+                "rejection": "",
+                "lane_gap_m": 1.5,
+                "receiver_space_m": 0.625,
+                "blocker": null
+              },
+              {
+                "receiver": "B2",
+                "progress_m": 1.732,
+                "score": 4.103,
+                "rejection": "",
+                "lane_gap_m": 0.43,
+                "receiver_space_m": 0.825,
+                "blocker": "Y1"
+              },
+              {
+                "receiver": "B4",
+                "progress_m": -1.271,
+                "score": 4.13,
+                "rejection": "",
+                "lane_gap_m": 1.5,
+                "receiver_space_m": 1.817,
+                "blocker": null
+              }
+            ]
+          },
+          "kick_tick": null,
+          "release_s": null,
+          "receiver": null,
+          "result": "pre_release_loss",
+          "outcome": "Y1 took possession before the pass",
+          "outcome_tick": 113,
+          "controller": "pass-early-shield",
+          "evaluator": "motion-aware-v1",
+          "label": "Earlier shielding",
+          "variant": "a04745404dd6",
+          "key": "pass-early-shield",
+          "totals": {
+            "score": [
+              0,
+              1
+            ],
+            "teams": {
+              "blue": {
+                "goals": 0,
+                "passes": 0,
+                "completed": 0,
+                "shots": 0
+              },
+              "yellow": {
+                "goals": 1,
+                "passes": 0,
+                "completed": 0,
+                "shots": 1
+              }
+            }
+          },
+          "body_contacts": 0,
+          "trial_seconds": 7.962,
+          "control_at_original_loss": "B2",
+          "first_yellow_tick": 113,
+          "first_yellow_s": 4.52,
+          "carrier_controlled_every_frame": false,
+          "outcome_s": 4.52,
+          "setup_count": 3
+        },
+        {
+          "actor": "B3",
+          "decision_tick": 0,
+          "evaluation": {
+            "evaluator": "motion-aware-v1",
+            "receiver": "B1",
+            "reason": "Highest score among outlets with a clear lane and room to receive.",
+            "options": [
+              {
+                "receiver": "B1",
+                "progress_m": 1.042,
+                "score": 4.271,
+                "rejection": "",
+                "lane_gap_m": 1.5,
+                "receiver_space_m": 0.625,
+                "blocker": null
+              },
+              {
+                "receiver": "B2",
+                "progress_m": 1.732,
+                "score": 4.103,
+                "rejection": "",
+                "lane_gap_m": 0.43,
+                "receiver_space_m": 0.825,
+                "blocker": "Y1"
+              },
+              {
+                "receiver": "B4",
+                "progress_m": -1.271,
+                "score": 4.13,
+                "rejection": "",
+                "lane_gap_m": 1.5,
+                "receiver_space_m": 1.817,
+                "blocker": null
+              }
+            ]
+          },
+          "kick_tick": null,
+          "release_s": null,
+          "receiver": null,
+          "result": "no_pass",
+          "outcome": "B3 kept the ball through full trial",
+          "outcome_tick": 199,
+          "controller": "pass-early-abort",
+          "evaluator": "motion-aware-v1",
+          "label": "Earlier abort",
+          "variant": "fced3c7d6f20",
+          "key": "pass-early-abort",
+          "totals": {
+            "score": [
+              0,
+              0
+            ],
+            "teams": {
+              "blue": {
+                "goals": 0,
+                "passes": 0,
+                "completed": 0,
+                "shots": 0
+              },
+              "yellow": {
+                "goals": 0,
+                "passes": 0,
+                "completed": 0,
+                "shots": 0
+              }
+            }
+          },
+          "body_contacts": 0,
+          "trial_seconds": 7.96,
+          "control_at_original_loss": "B3",
+          "first_yellow_tick": null,
+          "first_yellow_s": null,
+          "carrier_controlled_every_frame": true,
+          "outcome_s": 7.96,
+          "setup_count": 2
+        }
+      ]
+    }
+  ]
+}

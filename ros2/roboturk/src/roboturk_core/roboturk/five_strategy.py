@@ -48,6 +48,8 @@ DECISION_CONTROLLERS = {
         "Pass handoff",
         "Reserve the receiver and wait for a clear lane and receiving pose.",
     ),
+    "pass-early-shield": ("Earlier shielding", "Protect the ball sooner while the receiver prepares."),
+    "pass-early-abort": ("Earlier abort", "Leave pass setup when pressure is likely to arrive first."),
     "priority": ("Local Priority", "Fill each role in order with the best available robot."),
     "coordinated": (
         "Coordinated",

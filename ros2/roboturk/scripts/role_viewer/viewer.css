@@ -216,6 +216,8 @@ input[type="range"] { width: 100%; margin: 7px 0 8px; accent-color: var(--mint);
 .branch-comparison table { width: 100%; margin: 9px 0; border-collapse: collapse; text-align: left; font-size: 11px; font-variant-numeric: tabular-nums; }
 .branch-comparison :is(th, td) { padding: 5px 3px; border-bottom: 1px solid var(--line); }
 #pass-comparison a { color: var(--mint); }
+#pass-cases { display: flex; flex-wrap: wrap; gap: 5px 14px; margin-top: 9px; font-size: 12px; }
+#pass-cases [aria-current] { font-weight: 700; color: var(--text); }
 #pass-sequence, #fresh-pass-starts { margin-top: 8px; border-top: 1px solid var(--line); padding-top: 8px; }
 #pass-sequence > ol { margin-top: 7px; }
 .pass-evaluation { margin-top: 6px; padding: 7px; border: 1px solid var(--line); border-radius: 6px; }

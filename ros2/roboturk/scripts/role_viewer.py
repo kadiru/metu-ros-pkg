@@ -324,7 +324,7 @@ class SessionRequest(ViewerRequest):
                 self.send_error(404)
                 return
             archived = self.sessions.root / match_id / "run"
-            if not (archived / "viewer.html").is_file() and not frozen.is_file():
+            if not archive_ready(archived) and not (archived / "viewer.html").is_file() and not frozen.is_file():
                 self.send_error(404)
                 return
             self.recording(archived, url)

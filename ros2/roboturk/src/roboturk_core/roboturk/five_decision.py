@@ -35,6 +35,7 @@ class AttackDecision:
 class TeamController(Protocol):
     assignment_basis: str
     prepare_receiver: bool
+    handoff_pressure: str
 
     def lineup(
         self, eligible: Iterable[Lineup], roles: tuple[str, ...], costs: RoleCosts
@@ -61,6 +62,7 @@ class BalancedController:
     assignment_basis = "roster_cost"
     pass_evaluator = RANKED
     prepare_receiver = False
+    handoff_pressure = ""
     visible_only = False
     shot_reason = ""
 
@@ -126,6 +128,14 @@ class PassHandoffController(BalancedController):
     prepare_receiver = True
 
 
+class EarlyShieldController(PassHandoffController):
+    handoff_pressure = "shield"
+
+
+class EarlyAbortController(PassHandoffController):
+    handoff_pressure = "abort"
+
+
 class CoordinatedController(BalancedController):
     pass_evaluator = COORDINATED
     visible_only = True
@@ -160,6 +170,8 @@ class CoordinatedController(BalancedController):
 CONTROLLERS: dict[str, TeamController] = {
     "balanced": BalancedController(),
     "pass-handoff": PassHandoffController(),
+    "pass-early-shield": EarlyShieldController(),
+    "pass-early-abort": EarlyAbortController(),
     "priority": LocalPriorityController(),
     "coordinated": CoordinatedController(),
 }

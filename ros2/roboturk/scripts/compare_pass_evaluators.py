@@ -79,7 +79,8 @@ def opening_result(trace, actor):
     return dict(base, result=result, outcome=outcome, outcome_tick=takeover)
 
 
-def run_variants(initial, seed, seconds, webots, practice, locations, *, team="blue", variants=VARIANTS):
+def run_variants(initial, seed, seconds, webots, practice, locations, *, team="blue",
+                 variants=VARIANTS, controllers=None):
     baseline = None
     actor = initial["owner"]
     for variant, label, evaluator in variants:
@@ -87,8 +88,8 @@ def run_variants(initial, seed, seconds, webots, practice, locations, *, team="b
         state = deepcopy(initial)
         strategy = state["options"]["team_strategies"][team]
         strategy["pass_evaluator"] = evaluator
-        if variant == HANDOFF:
-            strategy["controller"] = HANDOFF
+        overrides = controllers if controllers is not None else {HANDOFF: HANDOFF}
+        strategy["controller"] = overrides.get(variant, strategy["controller"])
         run.mkdir(parents=True)
         fork = run / "fork.json"
         fork.write_text(json.dumps(state, allow_nan=False, indent=2) + "\n")

@@ -15,7 +15,7 @@ from .five_strategy import BALANCED
 from .goal_cover import opposing_holder
 from .model import Command, Skill, body_vector, possession, unit, wrap
 from .open_motion import steer_team
-from .pass_handoff import PreparedPass
+from .pass_handoff import PassPressure, PreparedPass
 from .pass_intercept import intercept_pass
 from .pivot_fetch import PivotFetch
 from .tackle_selector import CONTAIN, PIVOT_SIDES, TackleSelector
@@ -50,48 +50,81 @@ def prepare_receiver(world, tactics, sole, strategy, controller, weights, motion
     if sole != tactics.control or not sole or sole.id == 0 or tactics.flight:
         handoff.cancel(world.time)
         return None
-    if plan and (
+    carrier = world.robot(sole)
+    pressure = PassPressure.observe(world, carrier) if controller.handoff_pressure == "abort" else None
+
+    def time_to_exit(prepared):
+        return pressure and pressure.threatens_setup and not (
+            release_aligned(carrier, release_error(world, carrier, prepared))
+            and prepared.receiver_ready(world, motion)
+        )
+
+    if plan and time_to_exit(plan):
+        handoff.cancel(world.time, retry_delay=0.60)
+    elif plan and (
         plan.actor != sole or world.time >= plan.expires
         or not prepared_lane_open(world, plan, motion, receive)
     ):
         handoff.cancel(world.time)
     if handoff.plan:
         return None
-    decision = controller.attack(world, world.robot(sole), strategy, weights, False)
+    decision = controller.attack(world, carrier, strategy, weights, False)
     intent = decision.intent
     if intent.skill == Skill.PASS and handoff.available(sole, world.time):
         plan = PreparedPass(sole, intent.receiver, intent.target, world.time + 1.65)
-        if prepared_lane_open(world, plan, motion, receive):
+        if prepared_lane_open(world, plan, motion, receive) and not time_to_exit(plan):
             handoff.plan = plan
     return decision
 
 
-def prepared_release(world, actor, plan, motion, receive):
+def release_error(world, actor, plan):
     ball = world.ball
-    aim = math.atan2(plan.target[1] - ball.y, plan.target[0] - ball.x)
-    error = wrap(aim - actor.yaw)
-    aligned = abs(error) < 0.065 and abs(actor.omega) < 0.50
+    return wrap(math.atan2(plan.target[1] - ball.y, plan.target[0] - ball.x) - actor.yaw)
+
+
+def release_aligned(actor, error):
+    return abs(error) < 0.065 and abs(actor.omega) < 0.50
+
+
+def handoff_drive(world, actor, motion, desired, error):
+    ball = world.ball
+    forward, sideways = body_vector(ball.x - actor.x, ball.y - actor.y, actor.yaw)
+    grip = max(abs(forward - motion.possession_x) / 0.035, abs(sideways) / 0.045)
+    rate = min(4.2, motion.max_omega) * max(0.25, min(1.0, (1.10 - grip) / 0.45))
+    omega = actor.omega + limit(limit(7.2 * error, rate) - actor.omega, 18 * motion.dt)
+    return track_roller(world, actor, desired, omega, MOTOR)
+
+
+def prepared_release(world, actor, plan, motion, receive, *, early_shield=False):
+    ball = world.ball
+    error = release_error(world, actor, plan)
+    aligned = release_aligned(actor, error)
     if aligned and plan.receiver_ready(world, motion):
         speed = min(motion.max_kick, pass_speed(ball, plan.target, receive))
         flight = Flight(actor.key.team, plan.receiver, plan.target, world.time + (2.15 if receive else 1.65))
         return Command(dribbler=1, kick=speed), flight, "Release the prepared pass"
-    marker = min(
-        (r for r in world.robots if r.visible and r.key.team != actor.key.team),
-        key=lambda r: math.hypot(ball.x - r.x, ball.y - r.y), default=None,
-    )
-    forward, sideways = body_vector(ball.x - actor.x, ball.y - actor.y, actor.yaw)
-    grip = max(abs(forward - motion.possession_x) / 0.035, abs(sideways) / 0.045)
-    rate = min(4.2, motion.max_omega) * max(0.25, min(1.0, (1.10 - grip) / 0.45))
-    desired = (0.0, 0.0)
-    if marker:
-        gap = math.hypot(ball.x - marker.x, ball.y - marker.y)
-        retreat = 0.76 * max(0.0, min(1.0, (0.65 - gap) / 0.17))
-        ux, uy = unit(ball.x - marker.x, ball.y - marker.y)
-        desired = (retreat * ux, retreat * uy)
-    omega = actor.omega + limit(limit(7.2 * error, rate) - actor.omega, 18 * motion.dt)
-    cmd = track_roller(world, actor, desired, omega, MOTOR)
+    pressure = PassPressure.observe(world, actor)
+    desired = pressure.retreat(0.82, 0.26) if early_shield else pressure.retreat(0.65, 0.17, project=False)
+    cmd = handoff_drive(world, actor, motion, desired, error)
     task = "Wait for the receiver" if aligned else "Shield and turn for the pass"
+    if early_shield and desired != (0.0, 0.0):
+        task = "Shield early while the receiver prepares"
     return cmd, None, task
+
+
+def pressure_escape(world, actor, controller, handoff, motion):
+    pressure = PassPressure.observe(world, actor)
+    if controller.handoff_pressure == "shield" and pressure.projected_gap < 0.72:
+        task = "Keep shielding while the pass is unavailable"
+    elif controller.handoff_pressure == "abort" and (
+        pressure.threatens_setup or not handoff.available(actor.key, world.time)
+    ):
+        task = "Exit pass setup and shield the ball"
+    else:
+        return None
+    angle = math.atan2(pressure.away[1], pressure.away[0])
+    return handoff_drive(world, actor, motion, pressure.retreat(0.88, 0.34),
+                         wrap(angle - actor.yaw)), task
 
 
 def turn_release(
@@ -221,7 +254,10 @@ def commands(
             strategy = strategies[team] if strategies else BALANCED
             controller = controllers[team] if controllers else CONTROLLERS[strategy.controller]
             if prepared and prepared.actor == r.key:
-                cmd, flight, task = prepared_release(world, r, prepared, handoff_motion, receive)
+                cmd, flight, task = prepared_release(
+                    world, r, prepared, handoff_motion, receive,
+                    early_shield=controller.handoff_pressure == "shield",
+                )
                 out[r.key] = cmd
                 if flight:
                     passes[r.key] = flight
@@ -235,6 +271,15 @@ def commands(
             )
             if pass_audit is not None and decision.pass_evaluation is not None:
                 pass_audit[r.key] = decision.pass_evaluation
+            if controller.handoff_pressure and r.key.id and tactics.control == r.key and not (
+                tactics.flight or tactics.spin.turn or decision.intent.skill == Skill.SHOOT
+            ):
+                escape = pressure_escape(world, r, controller, tactics.handoff, handoff_motion)
+                if escape:
+                    out[r.key], task = escape
+                    if tasks is not None:
+                        tasks[r.key] = task
+                    continue
             pass_now = decision.intent.skill == Skill.PASS
             shoot = decision.intent.skill == Skill.SHOOT
             receiver = decision.intent.receiver

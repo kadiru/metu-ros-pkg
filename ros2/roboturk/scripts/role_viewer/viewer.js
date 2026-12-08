@@ -503,8 +503,24 @@ function showPassComparison() {
   if (!study) return;
   const panel = byId("pass-comparison");
   const table = panel.querySelector("table");
+  if (study.cases) {
+    panel.querySelector("summary").textContent = "Compare pre-kick losses";
+    const nav = byId("pass-cases");
+    for (const [index, entry] of study.cases.entries()) {
+      const anchor = document.createElement("a");
+      const url = new URL(entry.path, location.origin);
+      url.search = new URLSearchParams({ timeline: "branch", trial: entry.trial, frame: 0 });
+      anchor.href = url;
+      anchor.textContent = `Case ${index + 1} · ${entry.seed}`;
+      if (entry.seed === study.seed) anchor.setAttribute("aria-current", "page");
+      nav.append(anchor);
+    }
+    nav.hidden = false;
+  }
   const header = table.insertRow();
-  for (const heading of ["Version", "First choice", "Pass released", "Observed outcome"]) {
+  const headings = ["Version", "First choice", "Pass released", "Observed outcome"];
+  if (study.cases) headings.push("At baseline loss");
+  for (const heading of headings) {
     const cell = document.createElement("th");
     cell.scope = "col";
     cell.textContent = heading;
@@ -527,10 +543,19 @@ function showPassComparison() {
     if (trial.kick_tick !== null) release.append(link(trial.kick_tick, `${trial.actor} → ${trial.receiver}`));
     else release.textContent = "—";
     const outcome = row.insertCell();
-    if (trial.outcome_tick !== null) outcome.append(link(trial.outcome_tick, trial.outcome));
+    const outcomeLabel = Number.isFinite(trial.outcome_s)
+      ? `${trial.outcome} · ${replayTime(trial.outcome_s, 2)}` : trial.outcome;
+    if (trial.outcome_tick !== null) outcome.append(link(trial.outcome_tick, outcomeLabel));
     else outcome.textContent = trial.outcome;
+    if (study.cases) {
+      row.insertCell().append(link(
+        study.original_loss_tick, trial.control_at_original_loss ?? "Loose ball",
+      ));
+    }
   }
-  panel.querySelector("p").textContent = `${study.seconds} s from ${replayTime(timeline.fork_time, 2)} · Same starting state and ${teams[study.opponent].label} controller in every trial.`;
+  panel.querySelector("p").textContent = study.cases
+    ? `v1.1.0 lost possession at ${replayTime(study.original_loss_s, 2)}. Every trial starts from the same recorded state against the same Yellow controller.`
+    : `${study.seconds} s from ${replayTime(timeline.fork_time, 2)} · Same starting state and ${teams[study.opponent].label} controller in every trial.`;
   panel.hidden = false;
   panel.open = match.active_timeline === "branch";
   if (study.fresh) showFreshPassStarts(study.fresh);

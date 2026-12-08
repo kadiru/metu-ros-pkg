@@ -7,6 +7,38 @@ from .model import RobotKey, unit, wrap
 
 
 @dataclass(frozen=True)
+class PassPressure:
+    gap: float
+    projected_gap: float
+    away: tuple[float, float]
+
+    @classmethod
+    def observe(cls, world, actor):
+        ball = world.ball
+        marker = min(
+            (r for r in world.robots if r.visible and r.key.team != actor.key.team),
+            key=lambda r: math.hypot(ball.x - r.x, ball.y - r.y),
+            default=None,
+        )
+        if marker is None:
+            return cls(math.inf, math.inf, (0.0, 0.0))
+        dx, dy = ball.x - marker.x, ball.y - marker.y
+        away = unit(dx, dy)
+        gap = math.hypot(dx, dy)
+        closing = (marker.vx - ball.vx) * away[0] + (marker.vy - ball.vy) * away[1]
+        return cls(gap, max(0.0, gap - 0.32 * max(0.0, closing)), away)
+
+    @property
+    def threatens_setup(self):
+        return self.projected_gap < 0.48
+
+    def retreat(self, distance, ramp, *, project=True):
+        gap = self.projected_gap if project else self.gap
+        speed = 0.76 * max(0.0, min(1.0, (distance - gap) / ramp))
+        return tuple(speed * component for component in self.away)
+
+
+@dataclass(frozen=True)
 class PreparedPass:
     actor: RobotKey
     receiver: RobotKey
@@ -37,10 +69,10 @@ class PassHandoff:
         self.retry_actor = None
         self.retry_after = 0.0
 
-    def cancel(self, now):
+    def cancel(self, now, retry_delay=0.28):
         if self.plan:
             self.retry_actor = self.plan.actor
-            self.retry_after = now + 0.28
+            self.retry_after = now + retry_delay
             self.plan = None
 
     def available(self, actor, now):

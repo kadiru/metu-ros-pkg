@@ -13,10 +13,11 @@ import subprocess
 import sys
 from threading import Lock, Thread
 import time
+from urllib.parse import urlencode
 from uuid import uuid4
 
 from coach_drafts import (RELAY_PARENT, RELAY_SOURCE, RELAY_TICK, RUNTIME_PATHS, apply_relay_example,
-                          changed_runtime, commit_release, describe_draft)
+                          changed_runtime, coaching_history, coaching_requests, commit_release, describe_draft)
 from controller_versions import load_catalog, match_releases, source_build
 from decision_changes import STACK, checkout, create_candidate, git, validate_request
 from match_remainder import remainder_periods
@@ -264,16 +265,30 @@ class DecisionTimelines:
         changes = "\n".join(f"- {change}" for change in report["changes"])
         dependencies = "\n".join(f"- {item}" for item in report["depends_on"])
         observed = "\n".join(f"- {item}" for item in report["observations"])
+        history = []
+        for item in report.get("coaching_notes", []):
+            history.append(
+                f"### {item['title']}\n\n"
+                f"{item['created_at']} · [Match frame {item['tick']}]({item['source_url']})\n\n"
+                + (f"Observed: {item['observation']}\n\n" if item["observation"] else "")
+                + f"Requested: {item['intent']}\n\n"
+                + (f"Test: {item['acceptance']}\n\n" if item["acceptance"] else "")
+                + ("\n".join(f"- {change}" for change in item["changes"])
+                   if item["changes"] else "Implementation details pending.")
+            )
         note = path.with_suffix(".md")
         draft = note.with_suffix(".md.tmp")
         draft.write_text(
             f"# {version['name']} v{version['version']}\n\n"
             + (f"{report['title']}\n\n" if report.get("title") else "") +
             f"Created {version['created_at']} · Updated {version['updated_at']}\n\n"
-            f"Source commit `{commit}`\n\n## Why it changed\n\n"
-            f"{report['trigger']}\n\n{report['description']}\n\n"
-            + (f"## Observed\n\n{observed}\n\n" if observed else "") +
-            f"## Changes\n\n{changes}\n\n## Dependencies\n\n{dependencies}\n\n"
+            f"Source commit `{commit}`\n\n"
+            + (f"Parent: [{report['parent_name']}]({report['parent_url']})\n\n" if report.get("parent_url") else "")
+            + f"## Change summary\n\n{changes}\n\n"
+            + ("## Coaching history\n\n" + "\n\n".join(history) + "\n\n" if history else
+               f"## Why it changed\n\n{report['trigger']}\n\n{report['description']}\n\n"
+               + (f"## Observed\n\n{observed}\n\n" if observed else ""))
+            + f"## Dependencies\n\n{dependencies}\n\n"
             f"[Original moment]({report['source_url']}) · [Webots trial]({report['replay_url']})\n"
         )
         draft.replace(note)
@@ -289,7 +304,10 @@ class DecisionTimelines:
         keys = [("", source)] + [(variant, f"{source}?trial={variant}") for variant in variants]
         return [dict(variant=variant, title=record["title"], promoted=bool(record.get("promoted")),
                      run_mode=record.get("run_mode"), draft_state=record.get("draft_state"),
+                     draft_created_at=record.get("draft_created_at"),
                      team=record["team"], fork_tick=record["fork_tick"],
+                     coaching_frames=[int(path.stem.split("-")[1]) for path in coaching_requests(Path(record["record"]))]
+                     if record.get("draft_state") and record.get("record") else [],
                      coached=bool(record.get("record")))
                 for variant, key in keys if (record := self.read(key))
                 and not record.get("archived") and record.get("draft_state") != "discarded"]
@@ -330,6 +348,8 @@ class DecisionTimelines:
             raise ValueError("Choose a decision frame from this recording.")
         time = log["frames"][tick].get("clock", round(tick * log["dt"], 4))
         with self.lock:
+            if request.get("target_draft") is not None:
+                return self.append_coaching_request(parent_source, request, draft)
             existing = self.read(source)
             if existing:
                 if existing.get("draft_state") == "discarded":
@@ -382,6 +402,33 @@ class DecisionTimelines:
             self.save(source, record)
             return dict(record, resumable=False), True
 
+    def append_coaching_request(self, source, request, draft):
+        variant, note_id = request["target_draft"], request.get("draft_id")
+        if (not draft or request.get("example") or request.get("controller_base") or not isinstance(variant, str)
+                or not re.fullmatch(r"[a-f0-9]{12}", variant) or not isinstance(note_id, str)
+                or not re.fullmatch(r"[a-f0-9-]{36}", note_id)):
+            raise ValueError("Choose a valid coaching draft.")
+        record = self.read(f"{source}?trial={variant}")
+        if (not record or record.get("draft_state") != "editing" or record.get("archived")
+                or record["team"] != request["team"]):
+            raise ValueError("Choose an open draft for this match and team.")
+        manifest = Path(record["record"])
+        notes = coaching_requests(manifest)
+        for path in notes:
+            if path.stem.endswith(f"-{note_id}"):
+                if json.loads(path.read_text())["request"] == request:
+                    return record, False
+                raise ValueError("This coaching note was already saved. Reopen the event to add another.")
+        folder = manifest.with_name("coaching-requests")
+        folder.mkdir(exist_ok=True)
+        tick = request["evidence"]["review"]["tick"]
+        path = folder / f"{len(notes) + 1:06d}-{tick}-{note_id}.json"
+        pending = path.with_suffix(".tmp")
+        pending.write_text(json.dumps(dict(created_at=datetime.now(timezone.utc).isoformat(timespec="seconds"),
+                                           request=request), indent=2) + "\n")
+        pending.replace(path)
+        return record, True
+
     def workspace_stack(self, record):
         return Path(record["worktree"]) / self.stack.relative_to(
             Path(git(self.stack, "rev-parse", "--show-toplevel"))
@@ -392,6 +439,7 @@ class DecisionTimelines:
         manifest = json.loads(path.read_text())
         stack = self.workspace_stack(record)
         details = describe_draft(stack, manifest, record, self.controllers())
+        details["coaching_notes"] = coaching_history(path, record, manifest)
         tested = record.get("build")
         details["can_save"] = bool(details["files"] and tested and record["status"] in ("ready", "finished")
                                    and record.get("verified_draft"))
@@ -422,14 +470,20 @@ class DecisionTimelines:
                 request = json.loads(path.with_name("request.json").read_text())
                 parent, _, variant = source.partition("?trial=")
                 fork_frame = record["fork_tick"]
+                identity = record["controller"]
+                parent_id = identity["parent_id"]
+                base = self.controllers().get(parent_id)
+                parent_link = dict(parent_name=f"{base['name']} v{base['version']}",
+                                   parent_url=f"{parent}?{urlencode({'controller': parent_id})}") if base else {}
                 report = dict(title=title.strip(), trigger=request["title"], description=request["intent"],
                               observations=[request["observation"]] if request.get("observation") else [],
                               changes=details["changes"] or details["files"], depends_on=details["depends_on"],
+                              coaching_notes=details["coaching_notes"],
                               files=details["files"], comparison=comparison,
                               source_url=f"{parent}?frame={fork_frame}",
-                              replay_url=f"{parent}?timeline=branch&trial={variant}&frame={fork_frame}")
+                              replay_url=f"{parent}?timeline=branch&trial={variant}&frame={fork_frame}",
+                              **parent_link)
                 now = datetime.now(timezone.utc).isoformat(timespec="seconds")
-                identity = record["controller"]
                 release = dict(id=f"{identity['id']}@{details['version']}", name=details["name"],
                                version=details["version"], family_id=details["family_id"],
                                implementation=details["implementation"], parent_id=identity["parent_id"],

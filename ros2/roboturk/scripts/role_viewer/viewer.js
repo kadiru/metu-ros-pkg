@@ -24,6 +24,7 @@ const changeCreate = byId("change-create");
 const changeController = createChoiceMenu(byId("change-controller"), updateChangeController);
 const branchControllers = match.branch_controllers ?? [];
 const trialController = createChoiceMenu(byId("trial-controller"), showControllerReport);
+const changeDraft = byId("change-draft");
 const tryController = byId("try-controller");
 const requestChangeButton = byId("review-change");
 const coachingWorkspace = byId("coaching-workspace");
@@ -160,8 +161,10 @@ const review = createMatchReview({
   frames, keys, positions, events, robotName, roleName, robotTask, timeText: replayTime, seek, render,
   selectedRobot: () => selected, openClip: openMomentClip,
   coachEvents: Boolean(match.setup_url && !match.active_timeline),
-  coachedForks: (match.alternate_trials ?? []).filter(trial => trial.coached &&
-    (!match.active_timeline || trial.fork_tick <= match.decision_timeline.fork_tick)),
+  coachedForks: (match.alternate_trials ?? []).filter(trial => trial.coached)
+    .flatMap(trial => [trial.fork_tick, ...(trial.coaching_frames ?? [])].map(tick => ({
+      team: trial.team, fork_tick: tick, title: trial.title,
+    }))).filter(moment => !match.active_timeline || moment.fork_tick <= match.decision_timeline.fork_tick),
 });
 const timelineControls = createTimelineControls(
   match, () => frameIndex, () => keys[selected] && robotName(selected), replayTime,
@@ -295,6 +298,7 @@ function openMomentClip(anchor, note, requestChange = false) {
     draftId = crypto.randomUUID();
     useCoachExample = false;
     selectControllerForTeam(changeController, byId("change-team").value, anchor.baseController);
+    selectCoachingDraft(Boolean(anchor.baseController));
     updateChangeController();
   }
   clipNote.value = note;
@@ -345,6 +349,7 @@ function telemetryClip() {
 function decisionRequest(clip) {
   const team = byId("change-team").value;
   const base = changeController.value;
+  const draft = changeDraft.value;
   return {
     format: "roboturk.decision_change_request.v1",
     title: byId("change-title").value.trim(),
@@ -352,11 +357,25 @@ function decisionRequest(clip) {
     observation: byId("change-observed").value.trim(),
     intent: clip.note,
     acceptance: byId("change-acceptance").value.trim(),
-    ...(base && base !== mainController(team)?.id && { controller_base: base }),
+    ...(!draft && base && base !== mainController(team)?.id && { controller_base: base }),
+    ...(draft && { target_draft: draft }),
     draft_id: draftId,
     ...(useCoachExample && { example: "relay-outlet" }),
     evidence: clip,
   };
+}
+
+function selectCoachingDraft(preferNew = false) {
+  const drafts = (match.alternate_trials ?? [])
+    .filter(trial => trial.team === byId("change-team").value && trial.draft_state === "editing"
+      && trial.variant && trial.coaching_frames)
+    .sort((a, b) => (b.draft_created_at ?? "").localeCompare(a.draft_created_at ?? ""));
+  changeDraft.replaceChildren(new Option("New draft", ""),
+    ...drafts.map(draft => new Option(draft.title, draft.variant)));
+  byId("change-draft-field").hidden = !drafts.length || changeCreate.hidden;
+  changeDraft.value = !preferNew && !changeCreate.hidden
+    ? (drafts.find(draft => draft.variant === match.trial_variant) ?? drafts[0])?.variant ?? ""
+    : "";
 }
 
 function controllerDate(value) {
@@ -404,9 +423,15 @@ function appendControllerReport(box, release) {
   line("p", controllerDates(release)).className = "label";
   if (report.title) line("p", report.title);
   if (release.commit) line("p", `Build ${release.commit.slice(0, 12)}`).className = "label";
-  if (report.trigger) line("h4", report.trigger);
-  if (report.description) line("p", report.description);
-  for (const [heading, items] of [["Observed", report.observations], ["What changed", report.changes], ["Dependencies", report.depends_on]]) {
+  const parent = branchControllers.find(item => item.id === (release.parent_id ?? release.parent));
+  const parentLink = controllerParentLink(parent);
+  if (parentLink) box.append(parentLink);
+  if (!report.coaching_notes?.length) {
+    if (report.trigger) line("h4", report.trigger);
+    if (report.description) line("p", report.description);
+  }
+  for (const [heading, items] of [["Change summary", report.changes],
+    ["Observed", report.coaching_notes?.length ? [] : report.observations], ["Dependencies", report.depends_on]]) {
     if (!items?.length) continue;
     line("h4", heading);
     const list = line("ul", "");
@@ -416,6 +441,7 @@ function appendControllerReport(box, release) {
       list.append(bullet);
     }
   }
+  appendCoachingNotes(box, report.coaching_notes);
   if (report.comparison?.branch) {
     const { main, branch } = report.comparison;
     const stats = branch.teams[release.team];
@@ -434,17 +460,51 @@ function appendControllerReport(box, release) {
   }
 }
 
+function controllerParentLink(parent) {
+  if (!parent) return null;
+  const link = document.createElement("a");
+  const url = new URL(location.href);
+  for (const parameter of ["coach", "team", "base", "workspace"]) url.searchParams.delete(parameter);
+  url.searchParams.set("controller", parent.id);
+  url.searchParams.set("frame", frameIndex);
+  link.href = url;
+  link.textContent = `Parent · ${controllerName(parent)}`;
+  return link;
+}
+
+function appendCoachingNotes(box, notes) {
+  if (!notes?.length) return;
+  const heading = document.createElement("h4");
+  heading.textContent = "Coaching history";
+  box.append(heading);
+  for (const note of notes) {
+    const entry = document.createElement("details");
+    entry.className = "coaching-note";
+    const headline = document.createElement("summary");
+    headline.textContent = note.title;
+    const moment = document.createElement("a");
+    moment.href = note.source_url;
+    moment.textContent = Number.isFinite(note.time_s) ? replayTime(note.time_s, 2) : `Frame ${note.tick}`;
+    const date = document.createElement("p");
+    date.className = "label";
+    date.textContent = controllerDate(note.created_at);
+    date.append(" · ", moment);
+    entry.append(headline, date);
+    for (const [label, value] of [["Observed", note.observation], ["Requested", note.intent],
+      ["Test", note.acceptance], note.changes?.length ? ["Implemented", note.changes.join(" · ")]
+        : ["Status", "Implementation notes pending"]]) {
+      if (!value) continue;
+      const text = document.createElement("p");
+      text.textContent = `${label} · ${value}`;
+      entry.append(text);
+    }
+    box.append(entry);
+  }
+}
+
 function showControllerHistory(box, release) {
   box.replaceChildren();
-  const visited = new Set();
-  while (release && !visited.has(release.id)) {
-    visited.add(release.id);
-    const card = document.createElement("article");
-    card.className = "controller-report";
-    box.append(card);
-    appendControllerReport(card, release);
-    release = branchControllers.find(item => item.id === (release.parent_id ?? release.parent));
-  }
+  if (release) appendControllerReport(box, release);
 }
 
 function showControllerReport() {
@@ -625,6 +685,9 @@ async function startControllerTrial() {
 }
 
 function updateChangeController() {
+  const appending = Boolean(changeDraft.value);
+  byId("change-controller-fields").hidden = changeCreate.hidden || appending;
+  changeCreate.textContent = appending ? "Add to draft" : "Create draft";
   const current = mainController(byId("change-team").value);
   const chosen = branchControllers.find(release => release.id === changeController.value)
     ?? current;
@@ -632,7 +695,7 @@ function updateChangeController() {
   dates.hidden = !chosen;
   if (chosen) dates.textContent = controllerDates(chosen);
   const example = match.coach_example;
-  coachExample.hidden = !(example && clipReview?.tick === example.tick &&
+  coachExample.hidden = appending || !(example && clipReview?.tick === example.tick &&
     byId("change-team").value === example.team && chosen?.id === example.parent);
   if (coachExample.hidden) useCoachExample = false;
 }
@@ -695,14 +758,16 @@ function showCoachingDraft() {
   byId("draft-title").textContent = editable ? `${color} coaching draft`
     : timeline.draft_state === "saved" ? `Saved ${controllerName(timeline.saved_release)}` : "Draft discarded";
   byId("draft-moment").textContent = replayTime(timeline.fork_time, 2);
-  byId("draft-parent").textContent = parent ? `Based on ${controllerName(parent)}` : "";
-  if (editable && details.version) {
-    byId("draft-parent").textContent = parent ? `Based on ${controllerName(parent)} → v${details.version}`
-      : `Next release · ${controllerName(details)}`;
-  }
+  const parentInfo = byId("draft-parent");
+  parentInfo.replaceChildren();
+  const parentLink = controllerParentLink(parent);
+  if (parentLink) parentInfo.append(parentLink);
+  if (editable && details.version) parentInfo.append(parent ? ` → v${details.version}`
+    : `Next release · ${controllerName(details)}`);
   const report = timeline.saved_release?.report ?? details;
   const summary = report.changes?.length ? report.changes
     : report.files?.length ? [`Modified ${report.files.length} runtime ${report.files.length === 1 ? "file" : "files"}.`] : [];
+  byId("draft-summary-heading").hidden = !summary.length;
   for (const [listId, entries] of [["draft-summary", summary], ["draft-file-list", report.files]]) {
     const list = byId(listId);
     list.hidden = !entries?.length;
@@ -713,6 +778,7 @@ function showCoachingDraft() {
     }
   }
   byId("draft-files").hidden = !report.files?.length;
+  appendCoachingNotes(byId("draft-notes"), report.coaching_notes);
   for (const id of ["draft-replay", "draft-discard", "draft-copy"]) byId(id).hidden = !editable;
   byId("draft-replay").disabled = timeline.status === "running";
   byId("draft-discard").disabled = timeline.status === "running";
@@ -1602,8 +1668,10 @@ coachExample.addEventListener("click", () => {
 clipNote.addEventListener("input", () => { if (clipNote.value.trim() !== relayIntent) useCoachExample = false; });
 byId("change-team").addEventListener("change", event => {
   selectControllerForTeam(changeController, event.target.value);
+  selectCoachingDraft();
   updateChangeController();
 });
+changeDraft.addEventListener("change", updateChangeController);
 byId("controller-toggle").hidden = !branchControllers.length;
 byId("branch-toggle").hidden = !match.decision_timeline;
 if (match.setup_url || match.controller_versions || match.legacy_controllers) {
@@ -1615,16 +1683,21 @@ showPassComparison();
 showCoachingDraft();
 if (match.decision_timeline && replayQuery.get("workspace") === "branches") showCoachingSection("branch-tools");
 
-function showControllerPanel() {
-  if (trialController.value === undefined) {
+function showControllerPanel(requested) {
+  if (requested || trialController.value === undefined) {
     const timeline = match.decision_timeline;
     const team = timeline?.team;
     if (team) byId("trial-team").value = team;
-    selectControllerForTeam(trialController, byId("trial-team").value);
+    selectControllerForTeam(trialController, byId("trial-team").value, requested);
     showControllerReport();
   }
   tryController.disabled = !frames.length;
   showCoachingSection("controller-panel");
+}
+const requestedController = replayQuery.get("controller");
+if (branchControllers.some(release => release.id === requestedController)) {
+  showControllerPanel(requestedController);
+  byId("release-history").open = true;
 }
 coachToggle.addEventListener("click", () => {
   if (!coachingWorkspace.hidden) {

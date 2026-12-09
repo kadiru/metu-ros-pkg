@@ -160,6 +160,7 @@
                 <div id="change-fields" class="change-fields" hidden>
                   <div class="coach-anchor"><h3>Coach this moment</h3><span id="change-moment" class="label"></span></div>
                   <label>Team<select id="change-team"><option value="blue">Blue</option><option value="yellow">Yellow</option></select></label>
+                  <label id="change-draft-field" hidden>Save to<select id="change-draft"></select></label>
                   <div id="change-controller-fields" class="change-fields" hidden>
                     <div class="controller-choice">
                       <span id="change-controller-label">Base controller</span>
@@ -222,8 +223,10 @@
             <section id="coach-draft" class="coach-draft" aria-label="Coaching draft" hidden>
               <div class="controller-tools"><h3 id="draft-title">Coaching draft</h3><span id="draft-moment" class="label"></span></div>
               <p id="draft-parent" class="label"></p>
+              <h4 id="draft-summary-heading" hidden>Change summary</h4>
               <ul id="draft-summary"></ul>
               <details id="draft-files" hidden><summary>Changed files</summary><ul id="draft-file-list"></ul></details>
+              <div id="draft-notes"></div>
               <div class="controller-tools">
                 <button id="draft-replay" class="primary" type="button">Replay draft</button>
                 <button id="draft-discard" type="button">Discard draft</button>

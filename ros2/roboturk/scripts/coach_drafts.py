@@ -38,6 +38,31 @@ def release_family(release_id, parent):
     return parent.get("family_id") or release_id or parent.get("id")
 
 
+def coaching_requests(record_path):
+    return sorted(record_path.with_name("coaching-requests").glob("*.json"))
+
+
+def coaching_history(path, record, manifest):
+    requests = [("original", dict(request=json.loads(path.with_name("request.json").read_text()),
+                                  created_at=record.get("draft_created_at")))]
+    requests.extend((note.stem, json.loads(note.read_text())) for note in coaching_requests(path))
+    implemented = manifest.get("coaching_results", {})
+    source = record["source"].partition("?")[0]
+    history = []
+    original_changes = manifest["change_plan"]["changes"] if len(requests) == 1 else []
+    for key, entry in reversed(requests):
+        request = entry["request"]
+        review = request["evidence"]["review"]
+        history.append(dict(
+            id=key, title=request["title"], intent=request["intent"],
+            observation=request.get("observation"), acceptance=request.get("acceptance"),
+            created_at=entry["created_at"], tick=review["tick"], time_s=review.get("time_s"),
+            source_url=f"{source}?frame={review['tick']}&team={record['team']}",
+            changes=implemented.get(key, original_changes),
+        ))
+    return history
+
+
 def describe_draft(stack, manifest, record, controllers):
     parent_id = record["controller"].get("parent_id")
     parent = controllers.get(parent_id, {})

@@ -149,7 +149,10 @@ function createTimelineControls(match, currentFrame, currentRobot, timeText) {
       }
       if (latest.run_mode === "pass-comparison") labels.finished = "Matched Webots trial complete";
       const queued = !onBranch && latest.draft_state === "editing" && latest.status === "awaiting";
-      if (queued) labels.awaiting = "Draft queued. Find it in Watching when you’re ready.";
+      if (queued) {
+        const count = 1 + (alternatives.get(variant)?.coaching_frames?.length ?? 0);
+        labels.awaiting = `Draft has ${count} coaching ${count === 1 ? "note" : "notes"}. Open it from Watching.`;
+      }
       if (latest.archived) labels[latest.status] = "Archived replay";
       trialStatus(labels[latest.status], queued || ["failed", "running", "switching"].includes(latest.status));
       run.textContent = latest.status === "ready" ? "Run again" : "Run Webots trial";

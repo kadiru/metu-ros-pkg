@@ -187,9 +187,21 @@ def test_coached_draft_saves_only_the_replayed_change_once(change_tool, tmp_path
     key = record["source"]
     draft = service.workspace_stack(record)
     path = Path(record["record"])
+    follow_up = dict(request, title="Cushion the reception", target_draft=key.partition("?trial=")[2],
+                     draft_id="6b04af45-c76a-4497-9eb4-be1779c691ca")
+    follow_up["evidence"] = dict(request["evidence"], review={"tick": 91, "time_s": 3.64})
+    assert service.create(main, follow_up, match, draft=True) == (record, True)
+    assert service.create(main, follow_up, match, draft=True) == (record, False)
+    with pytest.raises(ValueError, match="for this match and team"):
+        service.create(main, dict(follow_up, team="blue"), match, draft=True)
+    notes = service.draft_details(record)["coaching_notes"]
+    assert [note["tick"] for note in notes] == [91, 90]
+    assert service.alternatives(main)[0]["coaching_frames"] == [91]
     manifest = json.loads(path.read_text())
     manifest["change_plan"]["layers"] = ["interaction"]
-    manifest["change_plan"]["changes"] = ["Offer a rear outlet."]
+    manifest["change_plan"]["changes"] = ["Offer a rear outlet.", "Cushion before turning."]
+    manifest["coaching_results"] = {"original": ["Offer a rear outlet."],
+                                    notes[0]["id"]: ["Cushion before turning."]}
     path.write_text(json.dumps(manifest))
     outlet = draft / "src/passing.py"
     outlet.write_text("OUTLET = 'rear'\n")
@@ -214,9 +226,18 @@ def test_coached_draft_saves_only_the_replayed_change_once(change_tool, tmp_path
     assert release["name"] == "Hoca Team"
     assert release["version"] == "1.1.0"
     assert release["report"]["title"] == "Rear outlet"
+    assert release["report"]["parent_url"] == f"{main}?controller=original"
+    original_note, new_note = reversed(release["report"]["coaching_notes"])
+    assert original_note["changes"] == ["Offer a rear outlet."]
+    assert new_note["changes"] == ["Cushion before turning."]
+    assert new_note["source_url"] == f"{main}?frame=91&team=yellow"
     assert release["tested_build"] == tested
     assert service.finish_draft(key, "save-version", "Rear outlet")["saved_release"] == release
     assert release["id"] in service.controllers()
+    markdown = next((service.root / "controllers").glob("*.md")).read_text()
+    assert markdown.index("Change summary") < markdown.index("Cushion the reception") < markdown.index(request["title"])
+    with pytest.raises(ValueError, match="for this match and team"):
+        service.create(main, follow_up, match, draft=True)
     assert git(repo, "rev-parse", "HEAD") == base
     assert code.read_text() == "OUTLET = 'front'\n"
     assert git(draft, "diff", "--cached", "--name-only", "--relative") == "notes.txt"

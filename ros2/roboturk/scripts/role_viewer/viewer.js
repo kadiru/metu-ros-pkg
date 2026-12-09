@@ -872,10 +872,10 @@ function makeRosterColumn(team, robot) {
   column.className = "roster-player";
   const element = document.createElement("button");
   element.type = "button";
-  element.className = "roster-id";
-  element.textContent = robotName(robot);
-  const head = document.createElement("div");
-  head.className = "roster-head";
+  element.className = "roster-select";
+  const id = document.createElement("span");
+  id.className = "roster-id";
+  id.textContent = robotName(robot);
   const motion = rosterMotion(robot);
   const role = document.createElement("strong");
   role.className = "roster-role";
@@ -883,8 +883,8 @@ function makeRosterColumn(team, robot) {
   task.className = "roster-task";
   const detail = document.createElement("p");
   detail.className = "roster-detail";
-  head.append(element, role, task);
-  column.append(head, detail, motion.display);
+  element.append(id, role);
+  column.append(element, task, detail, motion.display);
   element.addEventListener("click", () => {
     if (overlayEnabled.has(robot)) overlayEnabled.delete(robot);
     else overlayEnabled.add(robot);
@@ -1052,7 +1052,8 @@ function updateLineup(frame) {
     }
     const description = entry?.reason || "";
     if (reason.textContent !== description) reason.textContent = description;
-    reason.hidden = !description;
+    reason.title = description;
+    step.title = step.textContent;
     const goal = ((frame.sign ?? 1) > 0) === (team === "blue") ? "left" : "right";
     side.textContent = `Defends ${goal} goal`;
     play.title = [entry?.strategy, entry?.passing === "Preset default" ? null : entry?.passing].filter(Boolean).join(" · ");
@@ -1068,6 +1069,8 @@ function updateLineup(frame) {
     if (role.textContent !== current) role.textContent = current;
     if (task.textContent !== behavior) task.textContent = behavior;
     if (detail.textContent !== description) detail.textContent = description;
+    element.title = `${robotName(robot)} | ${current}`;
+    task.title = behavior;
     detail.title = description === explanation ? explanation : `${description}
 ${explanation}`;
     column.style.setProperty("--role-color", roleColors[raw] ?? "var(--text)");

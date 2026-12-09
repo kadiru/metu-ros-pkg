@@ -1,6 +1,6 @@
 {
   "format": "roboturk.controller_catalog.v1",
-  "installed": ["team-wide@1.0.0", "team-wide@1.1.0", "local-priority@1.0.0", "coordinated@1.0.0"],
+  "installed": ["team-wide@1.0.0", "team-wide@1.1.0", "team-wide@1.2.0", "local-priority@1.0.0", "coordinated@1.0.0"],
   "components": {
     "strategy": {"name": "Team playbook", "depends_on": ["plays"], "source": "src/roboturk_core/roboturk/five_strategy.py"},
     "plays": {"name": "5v5 plays and restart handoffs", "depends_on": ["roles", "skills"], "source": "src/roboturk_core/roboturk/five_play.py"},
@@ -36,6 +36,29 @@
       ],
       "depends_on": ["strategy", "plays", "roles", "skills"],
       "introduced_by": "2f878fb0be70e5f60ef3d2b48c15262bf328b265",
+      "moments": []
+    },
+    "team-wide@1.2.0": {
+      "name": "Hoca Team",
+      "title": "Flat or chip",
+      "version": "1.2.0",
+      "implementation": "pass-handoff",
+      "definition": {
+        "format": "roboturk.controller_definition.v1",
+        "modules": {
+          "pass_evaluator": "ranked-v1",
+          "pass_release": "flat-or-chip-v1"
+        }
+      },
+      "parent": "team-wide@1.1.0",
+      "description": "Prepare one receiver and choose a flat pass or a chip based on the lane.",
+      "trigger": "Let the same pass-and-receive play stay available when a defender closes the ground lane.",
+      "changes": [
+        {"layer": "plays", "description": "Pin the receiver evaluator and release selector in the controller definition."},
+        {"layer": "skills", "description": "Select a flat pass when the ball can reach the receiver in a clear ground lane, or a chip that clears the blocker and has room to land."}
+      ],
+      "depends_on": ["plays", "roles", "skills"],
+      "introduced_by": "e9924530cf4d27114496c8b7bd38b2e4fbf2dcd7",
       "moments": []
     },
     "local-priority@1.0.0": {

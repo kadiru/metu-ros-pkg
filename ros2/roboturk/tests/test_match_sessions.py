@@ -56,6 +56,19 @@ def test_match_launch_uses_selected_timing_and_preserves_preset_defaults(
     assert practice.controller_versions["build"]["commit"] == "a" * 40
     assert practice.controller_versions["artifacts"]["world"]["sha256"]
 
+    composed = manager.start(dict(
+        mode="practice",
+        strategies=dict.fromkeys(("blue", "yellow"), strategy),
+        controller_versions={"blue": "team-wide@1.2.0", "yellow": "team-wide@1.1.0"},
+    ))
+    spec = json.loads((composed.directory / "spec.json").read_text())
+    teams = spec["controller_versions"]["teams"]
+    choices = sessions.decode_strategies(spec["team_strategies"])
+    assert choices["blue"].controller == choices["yellow"].controller == "pass-handoff"
+    assert choices["blue"].pass_evaluator == teams["blue"]["definition"]["modules"]["pass_evaluator"]
+    assert choices["blue"].pass_release == "flat-or-chip-v1"
+    assert choices["yellow"].pass_release is None
+
     default = manager.start(dict(mode="game", team="yellow"))
     assert (default.options["half_seconds"], default.options["periods"]) == (30, 2)
 

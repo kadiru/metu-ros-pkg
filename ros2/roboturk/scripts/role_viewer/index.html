@@ -61,16 +61,13 @@
                 </div>
               </details>
             </div>
-            <div class="field-tools">
-              <button id="coach-toggle" class="toolbar-button" type="button" aria-expanded="false" aria-controls="coaching-workspace">Coach</button>
-              <details id="field-view" class="toolbar-menu">
-                <summary>View</summary>
-                <div class="toolbar-popover field-controls" aria-label="Field visibility">
-                  <div class="field-filters" id="field-filters"></div>
-                  <div class="focus-controls"><button id="forecast-toggle" type="button" aria-pressed="false" aria-controls="forecast-summary" hidden>1 s forecast</button><button id="solo" type="button" aria-pressed="false">Solo selected</button><button id="show-all" type="button">Show all</button></div>
-                </div>
-              </details>
-            </div>
+            <details id="field-view" class="toolbar-menu">
+              <summary>View</summary>
+              <div class="toolbar-popover field-controls" aria-label="Field visibility">
+                <div class="field-filters" id="field-filters"></div>
+                <div class="focus-controls"><button id="forecast-toggle" type="button" aria-pressed="false" aria-controls="forecast-summary" hidden>1 s forecast</button><button id="solo" type="button" aria-pressed="false">Solo selected</button><button id="show-all" type="button">Show all</button></div>
+              </div>
+            </details>
           </div>
           <div class="pitch"><canvas id="pitch" aria-label="Recorded robot and ball positions. Select a robot here or in the lineup."></canvas></div>
           <section class="forecast-summary" id="forecast-summary" aria-label="One-second robot forecast" hidden>
@@ -109,7 +106,10 @@
               <button id="next" type="button" title="Next marked moment" aria-label="Next marked moment">›</button>
               <button id="go-live" type="button" hidden>Go live</button>
               <a id="forecast-replay" class="setup-link" href="?forecast=1" hidden>Review forecasts</a>
-              <button id="clip-toggle" type="button" aria-expanded="false" aria-controls="clip-panel" disabled>Export clip</button>
+              <div class="playbar-actions">
+                <button id="coach-toggle" type="button" aria-expanded="false" aria-controls="coaching-workspace">Coach</button>
+                <button id="clip-toggle" type="button" aria-expanded="false" aria-controls="clip-panel" disabled>Export clip</button>
+              </div>
             </div>
           </div>
         </section>

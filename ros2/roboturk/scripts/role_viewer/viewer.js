@@ -423,6 +423,10 @@ function appendControllerReport(box, release) {
   line("p", controllerDates(release)).className = "label";
   if (report.title) line("p", report.title);
   if (release.commit) line("p", `Build ${release.commit.slice(0, 12)}`).className = "label";
+  if (release.definition?.modules) {
+    const { pass_evaluator: evaluator, pass_release: selector } = release.definition.modules;
+    line("p", `Pass evaluator ${evaluator} · Release selector ${selector}`).className = "label";
+  }
   const parent = branchControllers.find(item => item.id === (release.parent_id ?? release.parent));
   const parentLink = controllerParentLink(parent);
   if (parentLink) box.append(parentLink);

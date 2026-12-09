@@ -90,7 +90,7 @@ function createReviewIndex(frames, keys, events, robotName, roleName) {
         const pass = typedLabel ? { actor: recorded.actor, receiver: recorded.receiver } : undefined;
         const passEvaluation = recorded?.pass_evaluation;
         add(tick, "event", typedLabel ?? compact, team ? [team] : [],
-          { type, launch, pass, passEvaluation, searchText: compact });
+          { type, launch, pass, passEvaluation, passRelease: recorded?.pass_release, searchText: compact });
       }
     }
   }
@@ -448,6 +448,7 @@ function createMatchReview({
         detail.textContent = description;
         item.append(detail);
       }
+      if (marker.passRelease) item.append(passReleaseDetails(marker.passRelease));
       if (marker.passEvaluation) item.append(passEvaluationDetails(marker.passEvaluation));
       panel.append(item);
     }
@@ -460,6 +461,22 @@ function createMatchReview({
       panel.append(coach);
     }
     return panel;
+  }
+
+  function passReleaseDetails(report) {
+    const box = document.createElement("div");
+    box.className = "pass-evaluation";
+    const heading = document.createElement("strong");
+    heading.textContent = report.kind === "chip" ? "Why chip?" : "Why flat?";
+    const reason = document.createElement("p");
+    reason.textContent = report.reason;
+    const evidence = document.createElement("p");
+    const details = [`Ground lane gap ${report.flat_gap_m.toFixed(2)} m`];
+    if (report.landing) details.push(`Predicted landing (${report.landing.map(value => value.toFixed(2)).join(", ")}) m`);
+    evidence.textContent = details.join(" · ");
+    evidence.title = report.module;
+    box.append(heading, reason, evidence);
+    return box;
   }
 
   function passEvaluationDetails(report) {

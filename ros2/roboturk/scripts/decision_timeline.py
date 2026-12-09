@@ -18,7 +18,7 @@ from uuid import uuid4
 
 from coach_drafts import (RELAY_PARENT, RELAY_SOURCE, RELAY_TICK, RUNTIME_PATHS, apply_relay_example,
                           changed_runtime, coaching_history, coaching_requests, commit_release, describe_draft)
-from controller_versions import load_catalog, match_releases, source_build
+from controller_versions import controller_strategy, load_catalog, match_releases, source_build
 from decision_changes import STACK, checkout, create_candidate, git, validate_request
 from match_remainder import remainder_periods
 from roboturk.five_roles import CFG
@@ -138,14 +138,16 @@ def candidate_controllers(record, manifest, build, strategies, recorded=None):
     release_id = identity.get("id")
     if release_id and build and not build["working_copy_sha256"]:
         release_id += f"@{build['commit'][:12]}"
+    original = {key: value for key, value in teams[target].items() if key != "definition"}
+    definition = {"definition": identity["definition"]} if "definition" in identity else {}
     teams[target] = selected or dict(
-        teams[target], id=release_id,
+        original, id=release_id,
         name=record.get("controller", {}).get("name", record["title"]),
         version=manifest.get("candidate_version"),
         implementation=manifest.get("implementation")
         or record.get("controller", {}).get("implementation")
         or teams[target]["implementation"],
-        candidate=True,
+        candidate=True, **definition,
     )
     return {"build": build, "teams": teams}
 
@@ -179,6 +181,7 @@ class DecisionTimelines:
                     updated_at=date,
                     parent_id=release.get("parent"),
                     report={key: release[key] for key in ("title", "description", "trigger", "changes", "depends_on")},
+                    **({"definition": release["definition"]} if "definition" in release else {}),
                 )
         saved = {}
         for path in sorted((self.root / "controllers").glob("*.json")):
@@ -396,6 +399,8 @@ class DecisionTimelines:
                     "implementation": (parent or current).get("implementation"),
                 },
             }
+            if parent and "definition" in parent:
+                record["controller"]["definition"] = parent["definition"]
             if draft:
                 record.update(draft_state="editing", draft_created_at=now)
             self.directory(source).mkdir(parents=True, exist_ok=True)
@@ -490,7 +495,8 @@ class DecisionTimelines:
                                created_at=record.get("draft_created_at") or identity["updated_at"],
                                updated_at=now, report=report,
                                source=source, team=record["team"], draft_branch=record["branch"],
-                               tested_build=record["build"], replay_mode=record["run_mode"])
+                               tested_build=record["build"], replay_mode=record["run_mode"],
+                               **({"definition": identity["definition"]} if "definition" in identity else {}))
                 release = commit_release(self.workspace_stack(record), path, release, record["build"])
                 self.store_release(release)
                 record.update(draft_state="saved", saved_release=release, expected_commit=release["commit"],
@@ -567,7 +573,7 @@ class DecisionTimelines:
             if opponent.get("commit") and opponent["commit"] != build["commit"]:
                 raise ValueError("These teams require different controller builds. Choose compatible versions.")
             for team, version in versions["teams"].items():
-                strategies[team]["controller"] = version["implementation"]
+                strategies[team] = controller_strategy(strategies[team], version)
             options["team_strategies"] = strategies
             if self.running is not None:
                 active = self.read(self.running)

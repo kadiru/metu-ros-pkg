@@ -659,6 +659,8 @@ def match(sim, folder, cfg, receiver=None, vision=None, telemetry_stream=None):
                 if tactics.handoff.plan and tactics.handoff.plan.actor == k:
                     tactics.handoff.plan = None
                 event["receiver"] = keys.index(planned[k].receiver)
+                if planned[k].release:
+                    event["pass_release"] = planned[k].release.telemetry()
                 review = (pass_audit or {}).get(k)
                 if review and review.choice and review.choice.receiver == planned[k].receiver:
                     event["pass_evaluation"] = review.telemetry()

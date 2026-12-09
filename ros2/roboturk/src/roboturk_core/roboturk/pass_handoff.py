@@ -1,9 +1,16 @@
-"""Reserve a receiver and gate a ground pass on both robots being ready."""
+"""Reserve a receiver and gate a pass on both robots being ready."""
+
+from __future__ import annotations
 
 from dataclasses import dataclass
 import math
+from typing import TYPE_CHECKING
 
 from .model import RobotKey, unit, wrap
+
+if TYPE_CHECKING:
+    from .pass_evaluation import PassEvaluation
+    from .five_pass_release import PassRelease
 
 
 @dataclass(frozen=True)
@@ -44,6 +51,8 @@ class PreparedPass:
     receiver: RobotKey
     target: tuple[float, float]
     expires: float
+    release: PassRelease | None = None
+    evaluation: PassEvaluation | None = None
 
     def pose(self, ball, cfg):
         dx, dy = unit(self.target[0] - ball.x, self.target[1] - ball.y)

@@ -7,7 +7,7 @@ from pathlib import Path
 import re
 import subprocess
 
-from roboturk.five_strategy import DECISION_CONTROLLERS
+from roboturk.five_strategy import DECISION_CONTROLLERS, pass_modules
 
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -19,8 +19,13 @@ def load_catalog():
     catalog = json.loads(CATALOG.read_text())
     releases = catalog["releases"]
     for release_id in catalog["installed"]:
-        if releases[release_id]["implementation"] not in DECISION_CONTROLLERS:
+        release = releases[release_id]
+        if release["implementation"] not in DECISION_CONTROLLERS:
             raise ValueError(f"Controller release {release_id} has no installed implementation.")
+        if "definition" in release:
+            if release["implementation"] != "pass-handoff":
+                raise ValueError(f"Controller release {release_id} requires the pass handoff.")
+            pass_modules(release["definition"])
     return catalog
 
 
@@ -41,7 +46,7 @@ def match_releases(catalog, requested, strategies):
     releases = catalog["releases"]
     available = catalog["installed"]
     if requested is None:
-        by_implementation = {releases[key]["implementation"]: key for key in available}
+        by_implementation = {releases[key]["implementation"]: key for key in available if "definition" not in releases[key]}
         requested = {
             team: by_implementation.get((strategies or {}).get(team, {}).get("controller", "balanced"))
             for team in ("blue", "yellow")
@@ -51,6 +56,15 @@ def match_releases(catalog, requested, strategies):
     if any(type(key) is not str or key not in available for key in requested.values()):
         raise ValueError("Choose an installed controller version for each team.")
     return {team: {"id": key, **releases[key]} for team, key in requested.items()}
+
+
+def controller_strategy(entry, release):
+    strategy = dict(entry, controller=release["implementation"])
+    strategy.pop("controller_definition", None)
+    if "definition" in release:
+        strategy.pop("pass_evaluator", None)
+        strategy["controller_definition"] = release["definition"]
+    return strategy
 
 
 def source_build(root=ROOT, paths=(".",)):

@@ -2,11 +2,12 @@ from dataclasses import replace
 import math
 
 import numpy as np
+import pytest
 
 from roboturk.five_decision import AttackDecision, PassHandoffController
 from roboturk.five_play import open_play
 from roboturk.five_roles import CFG, FiveRoles
-from roboturk.five_strategy import BALANCED
+from roboturk.five_strategy import BALANCED, decode_strategies
 from roboturk.model import Ball, Intent, Referee, Robot, RobotKey, Skill, World
 
 
@@ -75,6 +76,47 @@ def test_blocked_lane_cancels_the_pending_pass_even_after_receiver_is_ready():
     assert roles.handoff.plan is None
     assert lineup[OUTLET].role != "Pass outlet"
     assert commands[PASSER].dribbler and not commands[PASSER].kick and not flights
+
+
+@pytest.mark.parametrize(("blocker_x", "blocker_y", "allow_chip", "expected"), [
+    (0.80, 0.55, True, "flat"),
+    (0.80, 0.00, True, "chip"),
+    (0.80, 0.00, False, None),
+    (0.18, 0.00, True, None),
+])
+def test_versioned_handoff_uses_same_receiver_for_flat_or_chip(blocker_x, blocker_y, allow_chip, expected):
+    world, roles = opening(0.0)
+    world = replace(world, robots=tuple(replace(robot, x=2.35) if robot.key == OUTLET else robot
+                                        for robot in world.robots))
+    entry = {"strategy": "balanced", "pass_preference": 0, "controller": "pass-handoff"}
+    definition = {"format": "roboturk.controller_definition.v1",
+                  "modules": {"pass_evaluator": "ranked-v1", "pass_release": "flat-or-chip-v1"}}
+    strategies = decode_strategies({"blue": entry | {"controller_definition": definition}, "yellow": entry})
+    assert strategies["blue"].pass_evaluator == "ranked-v1"
+    assert strategies["yellow"].pass_release is None
+    weights = dict.fromkeys(("blue", "yellow"), np.zeros(6))
+    limits = dict.fromkeys(weights, replace(CFG, max_kick=6.5))
+    initial, flights, roster, _ = open_play(world, roles, weights, {}, None, touchline=False,
+                                           strategies=strategies, chip_passes=allow_chip, motion_configs=limits)
+    assert roster[OUTLET].role == "Pass outlet"
+    assert not initial[PASSER].kick and not flights
+    world = replace(world, time=0.2, robots=tuple(
+        replace(robot, yaw=math.pi, x=2.35 + CFG.possession_x) if robot.key == OUTLET else
+        replace(robot, x=blocker_x, y=blocker_y) if robot.key == MARKER else robot
+        for robot in world.robots
+    ))
+    commands, flights, _, _ = open_play(world, roles, weights, {}, None, touchline=False,
+                                        strategies=strategies, chip_passes=allow_chip, motion_configs=limits)
+    if expected is None:
+        assert not commands[PASSER].kick and not flights
+        return
+    assert commands[PASSER].kick > 0
+    assert bool(commands[PASSER].kick_elevation) == (expected == "chip")
+    assert flights[PASSER].receiver == OUTLET
+    release = flights[PASSER].release.telemetry()
+    assert release["kind"] == expected
+    if expected == "chip":
+        assert release["blocker"] == "Y1" and release["landing"]
 
 
 def closing_marker(world, *, receiver_yaw=None):

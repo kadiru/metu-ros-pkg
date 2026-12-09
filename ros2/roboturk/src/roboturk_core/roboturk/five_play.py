@@ -17,6 +17,7 @@ from .model import Command, Skill, body_vector, possession, unit, wrap
 from .open_motion import steer_team
 from .pass_handoff import PassPressure, PreparedPass
 from .pass_intercept import intercept_pass
+from .five_pass_release import PASS_RELEASES
 from .pivot_fetch import PivotFetch
 from .tackle_selector import CONTAIN, PIVOT_SIDES, TackleSelector
 from .timed_keeper import TimedGoalCover
@@ -26,25 +27,38 @@ from .touchline import recovery_command
 from .three_recipient import move
 
 
-def prepared_lane_open(world, plan, motion, receive):
+def prepared_pass_geometry(world, plan, motion):
     ball = world.ball
     distance = math.dist((ball.x, ball.y), plan.target)
     x, y, _ = plan.pose(ball, motion)
-    speed = min(motion.max_kick, pass_speed(ball, plan.target, receive))
-    blockers = (r for r in world.robots if r.visible and r.key not in (plan.actor, plan.receiver))
     return (
         ball.visible
         and world.robot(plan.receiver).visible
         and 0.65 < distance < 4.1
         and inside((x, y))
         and legal_off_ball_target((x, y)) == (x, y)
-        and speed > 0
-        and ground_step(speed, SWITCH_RATIO * speed, 60.0)[0] >= distance + 0.04
-        and clearance(ball.x, ball.y, *plan.target, blockers, speed) >= 0.20
     )
 
 
-def prepare_receiver(world, tactics, sole, strategy, controller, weights, motion, receive):
+def available_pass(world, plan, motion, receive, selector, allow_chip):
+    if not prepared_pass_geometry(world, plan, motion):
+        return None
+    if selector:
+        release = PASS_RELEASES[selector](world, plan.actor, plan.receiver, plan.target, motion, receive, allow_chip)
+        return replace(plan, release=release) if release else None
+    ball = world.ball
+    speed = min(motion.max_kick, pass_speed(ball, plan.target, receive))
+    blockers = (r for r in world.robots if r.visible and r.key not in (plan.actor, plan.receiver))
+    if (
+        speed > 0
+        and ground_step(speed, SWITCH_RATIO * speed, 60.0)[0] >= math.dist((ball.x, ball.y), plan.target) + 0.04
+        and clearance(ball.x, ball.y, *plan.target, blockers, speed) >= 0.20
+    ):
+        return plan
+    return None
+
+
+def prepare_receiver(world, tactics, sole, strategy, controller, weights, motion, receive, *, allow_chip=False):
     handoff = tactics.handoff
     plan = handoff.plan
     if sole != tactics.control or not sole or sole.id == 0 or tactics.flight:
@@ -61,18 +75,23 @@ def prepare_receiver(world, tactics, sole, strategy, controller, weights, motion
 
     if plan and time_to_exit(plan):
         handoff.cancel(world.time, retry_delay=0.60)
-    elif plan and (
-        plan.actor != sole or world.time >= plan.expires
-        or not prepared_lane_open(world, plan, motion, receive)
-    ):
-        handoff.cancel(world.time)
+    elif plan:
+        checked = None if plan.actor != sole or world.time >= plan.expires else available_pass(
+            world, plan, motion, receive, strategy.pass_release, allow_chip,
+        )
+        if checked is None:
+            handoff.cancel(world.time)
+        else:
+            handoff.plan = checked
     if handoff.plan:
         return None
     decision = controller.attack(world, carrier, strategy, weights, False)
     intent = decision.intent
     if intent.skill == Skill.PASS and handoff.available(sole, world.time):
-        plan = PreparedPass(sole, intent.receiver, intent.target, world.time + 1.65)
-        if prepared_lane_open(world, plan, motion, receive) and not time_to_exit(plan):
+        proposal = PreparedPass(sole, intent.receiver, intent.target, world.time + 1.65,
+                                evaluation=decision.pass_evaluation if strategy.pass_release else None)
+        plan = available_pass(world, proposal, motion, receive, strategy.pass_release, allow_chip)
+        if plan is not None and not time_to_exit(plan):
             handoff.plan = plan
     return decision
 
@@ -100,9 +119,14 @@ def prepared_release(world, actor, plan, motion, receive, *, early_shield=False)
     error = release_error(world, actor, plan)
     aligned = release_aligned(actor, error)
     if aligned and plan.receiver_ready(world, motion):
-        speed = min(motion.max_kick, pass_speed(ball, plan.target, receive))
-        flight = Flight(actor.key.team, plan.receiver, plan.target, world.time + (2.15 if receive else 1.65))
-        return Command(dribbler=1, kick=speed), flight, "Release the prepared pass"
+        release = plan.release
+        speed = release.speed if release else min(motion.max_kick, pass_speed(ball, plan.target, receive))
+        elevation = release.elevation if release else 0.0
+        flight = Flight(actor.key.team, plan.receiver, plan.target, world.time + (2.15 if receive else 1.65),
+                        release=release)
+        return Command(dribbler=1, kick=speed, kick_elevation=elevation), flight, (
+            "Release the prepared chip" if elevation else "Release the prepared pass"
+        )
     pressure = PassPressure.observe(world, actor)
     desired = pressure.retreat(0.82, 0.26) if early_shield else pressure.retreat(0.65, 0.17, project=False)
     cmd = handoff_drive(world, actor, motion, desired, error)
@@ -261,10 +285,13 @@ def commands(
                 out[r.key] = cmd
                 if flight:
                     passes[r.key] = flight
+                    if pass_audit is not None and prepared.evaluation:
+                        pass_audit[r.key] = prepared.evaluation
                 if tasks is not None:
                     tasks[r.key] = task
                 if decisions is not None:
-                    decisions[r.key] = "Stay with the assigned receiver while the passing lane is open."
+                    decisions[r.key] = (prepared.release.reason if prepared.release
+                                        else "Stay with the assigned receiver while the passing lane is open.")
                 continue
             decision = carrier_decision or controller.attack(
                 world, r, strategy, weights[team], role == "Keeper"
@@ -540,7 +567,8 @@ def open_play(
         if controller.prepare_receiver and secure is None and tactics.spin.turn is None:
             handoff_motion = motion_configs[team] if motion_configs else CFG
             carrier_decision = prepare_receiver(
-                world, tactics, sole, strategy, controller, weights[team], handoff_motion, receive
+                world, tactics, sole, strategy, controller, weights[team], handoff_motion, receive,
+                allow_chip=chip_passes,
             )
             if pass_audit is not None and carrier_decision and carrier_decision.pass_evaluation:
                 pass_audit[sole] = carrier_decision.pass_evaluation

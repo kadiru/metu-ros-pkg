@@ -10,7 +10,7 @@ import sys
 from threading import Lock, Thread
 from uuid import uuid4
 
-from controller_versions import load_catalog, match_artifacts, match_releases, source_build
+from controller_versions import controller_strategy, load_catalog, match_artifacts, match_releases, source_build
 from roboturk.five_strategy import decode_strategies
 from roboturk.match_limits import GAME_LIMITS, PRACTICE_RANGES, validate_limits
 
@@ -104,7 +104,7 @@ class MatchSessions:
         releases = match_releases(self.catalog, options.get("controller_versions"), strategies)
         if strategies is not None:
             options["strategies"] = {
-                team: entry | {"controller": releases[team]["implementation"]}
+                team: controller_strategy(entry, releases[team])
                 for team, entry in strategies.items()
             }
         spec = self.spec | {key: options[key] for key in self.timing}

@@ -1,15 +1,21 @@
 """State-dependent 5v5 tactics. Robot IDs persist as field roles change."""
 
+from __future__ import annotations
+
 from dataclasses import dataclass
 from itertools import permutations
 import math
 import random
+from typing import TYPE_CHECKING
 
 from . import field as pitch
 from .five_strategy import BALANCED
 from .model import Ball, Config, Referee, Robot, RobotKey, World, possession
 from .pass_handoff import PassHandoff
 from .spin_release import SpinRelease
+
+if TYPE_CHECKING:
+    from .five_pass_release import PassRelease
 
 CFG = Config(dt=0.04)
 TEAMS = ("blue", "yellow")
@@ -104,6 +110,7 @@ class Flight:
     target: tuple[float, float]
     expires: float
     launch_speed: float | None = None
+    release: PassRelease | None = None
 
 
 class FiveRoles:

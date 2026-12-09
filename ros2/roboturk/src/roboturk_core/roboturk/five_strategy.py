@@ -64,6 +64,7 @@ class TeamStrategy:
     pass_preference: int = 0
     controller: str = "balanced"
     pass_evaluator: str | None = None
+    pass_release: str | None = None
 
     def pass_is_available(self, keeper, pressure, progress):
         return (
@@ -76,6 +77,24 @@ class TeamStrategy:
 BALANCED = TeamStrategy(PLAYBOOKS["balanced"])
 
 
+def pass_modules(definition):
+    from .pass_evaluation import PASS_EVALUATORS
+    from .five_pass_release import PASS_RELEASES
+
+    if (not isinstance(definition, dict) or definition.keys() != {"format", "modules"}
+            or definition["format"] != "roboturk.controller_definition.v1"):
+        raise ValueError("Unknown controller definition format.")
+    modules = definition["modules"]
+    if not isinstance(modules, dict) or modules.keys() != {"pass_evaluator", "pass_release"}:
+        raise ValueError("Pin a pass evaluator and release selector in the controller definition.")
+    evaluator, release = modules["pass_evaluator"], modules["pass_release"]
+    if not isinstance(evaluator, str) or evaluator not in PASS_EVALUATORS:
+        raise ValueError("Unknown pass evaluator.")
+    if not isinstance(release, str) or release not in PASS_RELEASES:
+        raise ValueError("Unknown pass release selector.")
+    return evaluator, release
+
+
 def decode_strategies(config=None):
     if config is None:
         return dict.fromkeys(("blue", "yellow"), BALANCED)
@@ -86,7 +105,8 @@ def decode_strategies(config=None):
     strategies = {}
     for team, entry in config.items():
         required = {"strategy", "pass_preference"}
-        if not isinstance(entry, dict) or not required <= entry.keys() <= required | {"controller", "pass_evaluator"}:
+        allowed = required | {"controller", "pass_evaluator", "controller_definition"}
+        if not isinstance(entry, dict) or not required <= entry.keys() <= allowed:
             raise ValueError("Choose a strategy and pass preference for each team.")
         name, preference = entry["strategy"], entry["pass_preference"]
         controller = entry.get("controller", "balanced")
@@ -100,9 +120,14 @@ def decode_strategies(config=None):
         if type(controller) is not str or controller not in DECISION_CONTROLLERS:
             raise ValueError("Unknown decision controller.")
         evaluator = entry.get("pass_evaluator")
+        release = None
+        if "controller_definition" in entry:
+            if controller != "pass-handoff" or evaluator is not None:
+                raise ValueError("Use the pinned modules with the pass handoff controller.")
+            evaluator, release = pass_modules(entry["controller_definition"])
         if evaluator is not None and (type(evaluator) is not str or evaluator not in PASS_EVALUATORS):
             raise ValueError("Unknown pass evaluator.")
-        strategies[team] = TeamStrategy(PLAYBOOKS[name], preference, controller, evaluator)
+        strategies[team] = TeamStrategy(PLAYBOOKS[name], preference, controller, evaluator, release)
     return strategies
 
 

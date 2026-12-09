@@ -75,24 +75,59 @@ class TeamStrategy:
 
 
 BALANCED = TeamStrategy(PLAYBOOKS["balanced"])
+WIRED_DEFINITION = "roboturk.controller_definition.v2"
+PASS_SLOTS = ("pass_evaluator", "pass_release")
 
 
-def pass_modules(definition):
+def pass_connections(definition):
     from .pass_evaluation import PASS_EVALUATORS
     from .five_pass_release import PASS_RELEASES
 
-    if (not isinstance(definition, dict) or definition.keys() != {"format", "modules"}
-            or definition["format"] != "roboturk.controller_definition.v1"):
+    if not isinstance(definition, dict):
         raise ValueError("Unknown controller definition format.")
-    modules = definition["modules"]
-    if not isinstance(modules, dict) or modules.keys() != {"pass_evaluator", "pass_release"}:
-        raise ValueError("Pin a pass evaluator and release selector in the controller definition.")
-    evaluator, release = modules["pass_evaluator"], modules["pass_release"]
-    if not isinstance(evaluator, str) or evaluator not in PASS_EVALUATORS:
-        raise ValueError("Unknown pass evaluator.")
-    if not isinstance(release, str) or release not in PASS_RELEASES:
-        raise ValueError("Unknown pass release selector.")
-    return evaluator, release
+    if definition.get("format") == WIRED_DEFINITION and definition.keys() == {"format", "connections"}:
+        edges = definition["connections"]
+    elif definition.get("format") == "roboturk.controller_definition.v1" and definition.keys() == {"format", "modules"}:
+        modules = definition["modules"]
+        if not isinstance(modules, dict):
+            raise ValueError("Pin a pass evaluator and release selector in the controller definition.")
+        edges = [dict(caller="pass-handoff", slot=slot, module=module, revision=1)
+                 for slot, module in modules.items()]
+    else:
+        raise ValueError("Unknown controller definition format.")
+    registries = dict(zip(PASS_SLOTS, (PASS_EVALUATORS, PASS_RELEASES), strict=True))
+    if not isinstance(edges, list):
+        raise ValueError("List the pass handoff connections.")
+    connections = {}
+    for edge in edges:
+        if not isinstance(edge, dict) or edge.keys() != {"caller", "slot", "module", "revision"}:
+            raise ValueError("Each connection needs a caller, slot, module and revision.")
+        slot, module, revision = edge["slot"], edge["module"], edge["revision"]
+        if (edge["caller"] != "pass-handoff" or not isinstance(slot, str)
+                or slot not in registries or slot in connections):
+            raise ValueError("Each pass handoff slot must have one connection.")
+        if not isinstance(module, str) or module not in registries[slot]:
+            raise ValueError(f"Unknown module for {slot}.")
+        if type(revision) is not int or revision < 1:
+            raise ValueError("Use a positive whole number for each connection revision.")
+        connections[slot] = (module, revision)
+    if connections.keys() != registries.keys():
+        raise ValueError("Connect the pass evaluator and release selector.")
+    return connections
+
+
+def pass_modules(definition):
+    connections = pass_connections(definition)
+    return tuple(connections[slot][0] for slot in PASS_SLOTS)
+
+
+def validate_connection_revisions(definition, parent=None):
+    connections = pass_connections(definition)
+    if parent is not None:
+        for slot, (module, revision) in pass_connections(parent).items():
+            chosen, updated = connections[slot]
+            if updated < revision or (chosen != module and updated == revision):
+                raise ValueError(f"Increase the {slot} connection revision when you change its module.")
 
 
 def decode_strategies(config=None):

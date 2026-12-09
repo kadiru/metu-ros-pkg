@@ -5,6 +5,7 @@ from pathlib import Path
 
 from controller_versions import release_version, source_build
 from decision_changes import git, next_version
+from roboturk.five_strategy import WIRED_DEFINITION, validate_connection_revisions
 
 
 RUNTIME_PATHS = ("scripts", "src", "policies")
@@ -63,21 +64,37 @@ def coaching_history(path, record, manifest):
     return history
 
 
+def draft_definition(manifest, identity):
+    parent = identity.get("definition")
+    if "controller_definition" not in manifest:
+        return parent
+    definition = manifest["controller_definition"]
+    implementation = manifest.get("implementation") or identity.get("implementation")
+    if (implementation != "pass-handoff" or not isinstance(definition, dict)
+            or definition.get("format") != WIRED_DEFINITION):
+        raise ValueError("Declare explicit pass connections for the pass handoff.")
+    validate_connection_revisions(definition, parent)
+    return definition
+
+
 def describe_draft(stack, manifest, record, controllers):
-    parent_id = record["controller"].get("parent_id")
+    identity = record["controller"]
+    parent_id = identity.get("parent_id")
     parent = controllers.get(parent_id, {})
-    family = release_family(parent_id, parent) or record["controller"]["id"]
+    family = release_family(parent_id, parent) or identity["id"]
     versions = [release["version"] for release_id, release in controllers.items()
                 if release_family(release_id, release) == family and release_version(release.get("version"))]
     latest = max(versions, default=None, key=release_version)
     files = changed_runtime(stack, manifest["base_commit"])
     plan = manifest["change_plan"]
-    implementation = manifest.get("implementation") or record["controller"]["implementation"]
+    implementation = manifest.get("implementation") or identity["implementation"]
+    definition = draft_definition(manifest, identity)
     title = manifest.get("suggested_title") or manifest.get("suggested_name") or record["title"]
     version = next_version(latest, plan["layers"] or ("behavior",),
                            breaks_contract=bool(plan.get("breaks_contract"))) if latest else "1.0.0"
-    return dict(name=parent.get("name", record["controller"]["name"]), title=title,
+    return dict(name=parent.get("name", identity["name"]), title=title,
                 version=version, family_id=family, implementation=implementation,
+                definition=definition, definition_changed=definition != identity.get("definition"),
                 files=files, changes=plan["changes"], depends_on=plan["dependencies"])
 
 
@@ -98,7 +115,8 @@ def commit_release(stack, record_path, release, tested):
         previous = json.loads(git(repo, "show", f"{head}:{receipt.relative_to(repo).as_posix()}"))
     except ValueError:
         previous = None
-    if previous and previous["source"] == release["source"] and previous["tested_build"] == tested:
+    if (previous and previous["source"] == release["source"] and previous["tested_build"] == tested
+            and previous.get("definition") == release.get("definition")):
         if source_build(stack, RUNTIME_PATHS)["working_copy_sha256"]:
             raise ValueError("The saved draft checkout has local edits. Use its published commit.")
         return previous | {"commit": head}

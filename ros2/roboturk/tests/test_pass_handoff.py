@@ -84,13 +84,19 @@ def test_blocked_lane_cancels_the_pending_pass_even_after_receiver_is_ready():
     (0.80, 0.00, False, None),
     (0.18, 0.00, True, None),
 ])
-def test_versioned_handoff_uses_same_receiver_for_flat_or_chip(blocker_x, blocker_y, allow_chip, expected):
+@pytest.mark.parametrize("wiring", ["module pins", "explicit connections"])
+def test_versioned_handoff_uses_same_receiver_for_flat_or_chip(blocker_x, blocker_y, allow_chip, expected, wiring):
     world, roles = opening(0.0)
     world = replace(world, robots=tuple(replace(robot, x=2.35) if robot.key == OUTLET else robot
                                         for robot in world.robots))
     entry = {"strategy": "balanced", "pass_preference": 0, "controller": "pass-handoff"}
     definition = {"format": "roboturk.controller_definition.v1",
                   "modules": {"pass_evaluator": "ranked-v1", "pass_release": "flat-or-chip-v1"}}
+    if wiring == "explicit connections":
+        definition = dict(format="roboturk.controller_definition.v2", connections=[
+            dict(caller="pass-handoff", slot=slot, module=module, revision=1)
+            for slot, module in definition["modules"].items()
+        ])
     strategies = decode_strategies({"blue": entry | {"controller_definition": definition}, "yellow": entry})
     assert strategies["blue"].pass_evaluator == "ranked-v1"
     assert strategies["yellow"].pass_release is None

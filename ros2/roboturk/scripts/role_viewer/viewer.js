@@ -423,13 +423,10 @@ function appendControllerReport(box, release) {
   line("p", controllerDates(release)).className = "label";
   if (report.title) line("p", report.title);
   if (release.commit) line("p", `Build ${release.commit.slice(0, 12)}`).className = "label";
-  if (release.definition?.modules) {
-    const { pass_evaluator: evaluator, pass_release: selector } = release.definition.modules;
-    line("p", `Pass evaluator ${evaluator} · Release selector ${selector}`).className = "label";
-  }
   const parent = branchControllers.find(item => item.id === (release.parent_id ?? release.parent));
   const parentLink = controllerParentLink(parent);
   if (parentLink) box.append(parentLink);
+  appendControllerWiring(box, release.definition);
   if (!report.coaching_notes?.length) {
     if (report.trigger) line("h4", report.trigger);
     if (report.description) line("p", report.description);
@@ -462,6 +459,29 @@ function appendControllerReport(box, release) {
     link.textContent = label;
     links.append(link);
   }
+}
+
+function appendControllerWiring(box, definition) {
+  if (!definition) return;
+  if (definition.modules) {
+    const { pass_evaluator: evaluator, pass_release: selector } = definition.modules;
+    const pins = document.createElement("p");
+    pins.className = "label";
+    pins.textContent = `Pass evaluator ${evaluator} · Release selector ${selector}`;
+    box.append(pins);
+    return;
+  }
+  if (!definition.connections?.length) return;
+  const heading = document.createElement("h4");
+  heading.textContent = "Module connections";
+  const list = document.createElement("ul");
+  const slots = { pass_evaluator: "Receiver evaluation", pass_release: "Release selection" };
+  for (const { caller, slot, module, revision } of definition.connections) {
+    const item = document.createElement("li");
+    item.textContent = `${caller === "pass-handoff" ? "Pass handoff" : caller} · ${slots[slot] ?? slot} → ${module} · Revision ${revision}`;
+    list.append(item);
+  }
+  box.append(heading, list);
 }
 
 function controllerParentLink(parent) {
@@ -769,6 +789,7 @@ function showCoachingDraft() {
   if (editable && details.version) parentInfo.append(parent ? ` → v${details.version}`
     : `Next release · ${controllerName(details)}`);
   const report = timeline.saved_release?.report ?? details;
+  appendControllerWiring(byId("draft-wiring"), timeline.saved_release?.definition ?? details.definition);
   const summary = report.changes?.length ? report.changes
     : report.files?.length ? [`Modified ${report.files.length} runtime ${report.files.length === 1 ? "file" : "files"}.`] : [];
   byId("draft-summary-heading").hidden = !summary.length;
@@ -788,9 +809,14 @@ function showCoachingDraft() {
   byId("draft-discard").disabled = timeline.status === "running";
   byId("draft-publish").hidden = !editable || !details.can_save;
   byId("draft-change-title").value = details.title ?? "";
-  if (editable) byId("draft-feedback").textContent = details.error ?? (
-    !details.files?.length ? "Apply the coaching change in the draft workspace, then replay it." : ""
-  );
+  if (editable) {
+    let feedback = "";
+    if (timeline.verified_draft && !details.wiring_tested) feedback = "Wiring changed. Replay the draft before saving.";
+    else if (!details.files?.length && !details.definition_changed) {
+      feedback = "Apply the coaching change in the draft workspace, then replay it.";
+    }
+    byId("draft-feedback").textContent = details.error ?? feedback;
+  }
   draft.hidden = false;
 }
 

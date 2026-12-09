@@ -17,7 +17,8 @@ from urllib.parse import urlencode
 from uuid import uuid4
 
 from coach_drafts import (RELAY_PARENT, RELAY_SOURCE, RELAY_TICK, RUNTIME_PATHS, apply_relay_example,
-                          changed_runtime, coaching_history, coaching_requests, commit_release, describe_draft)
+                          changed_runtime, coaching_history, coaching_requests, commit_release, describe_draft,
+                          draft_definition)
 from controller_versions import controller_strategy, load_catalog, match_releases, source_build
 from decision_changes import STACK, checkout, create_candidate, git, validate_request
 from match_remainder import remainder_periods
@@ -139,7 +140,7 @@ def candidate_controllers(record, manifest, build, strategies, recorded=None):
     if release_id and build and not build["working_copy_sha256"]:
         release_id += f"@{build['commit'][:12]}"
     original = {key: value for key, value in teams[target].items() if key != "definition"}
-    definition = {"definition": identity["definition"]} if "definition" in identity else {}
+    definition = None if selected else draft_definition(manifest, identity)
     teams[target] = selected or dict(
         original, id=release_id,
         name=record.get("controller", {}).get("name", record["title"]),
@@ -147,7 +148,7 @@ def candidate_controllers(record, manifest, build, strategies, recorded=None):
         implementation=manifest.get("implementation")
         or record.get("controller", {}).get("implementation")
         or teams[target]["implementation"],
-        candidate=True, **definition,
+        candidate=True, **({"definition": definition} if definition else {}),
     )
     return {"build": build, "teams": teams}
 
@@ -252,6 +253,9 @@ class DecisionTimelines:
             updated_at=git(self.stack, "show", "-s", "--format=%cI", commit),
             report=report,
         )
+        version.pop("definition", None)
+        if "definition" in team:
+            version["definition"] = team["definition"]
         self.store_release(version)
 
     def store_release(self, version):
@@ -268,6 +272,10 @@ class DecisionTimelines:
         changes = "\n".join(f"- {change}" for change in report["changes"])
         dependencies = "\n".join(f"- {item}" for item in report["depends_on"])
         observed = "\n".join(f"- {item}" for item in report["observations"])
+        wiring = "\n".join(
+            f"- `{edge['caller']}.{edge['slot']}` → `{edge['module']}` (revision {edge['revision']})"
+            for edge in version.get("definition", {}).get("connections", [])
+        )
         history = []
         for item in report.get("coaching_notes", []):
             history.append(
@@ -288,6 +296,7 @@ class DecisionTimelines:
             f"Source commit `{commit}`\n\n"
             + (f"Parent: [{report['parent_name']}]({report['parent_url']})\n\n" if report.get("parent_url") else "")
             + f"## Change summary\n\n{changes}\n\n"
+            + (f"## Module connections\n\n{wiring}\n\n" if wiring else "")
             + ("## Coaching history\n\n" + "\n\n".join(history) + "\n\n" if history else
                f"## Why it changed\n\n{report['trigger']}\n\n{report['description']}\n\n"
                + (f"## Observed\n\n{observed}\n\n" if observed else ""))
@@ -446,8 +455,11 @@ class DecisionTimelines:
         details = describe_draft(stack, manifest, record, self.controllers())
         details["coaching_notes"] = coaching_history(path, record, manifest)
         tested = record.get("build")
-        details["can_save"] = bool(details["files"] and tested and record["status"] in ("ready", "finished")
-                                   and record.get("verified_draft"))
+        tested_definition = (record.get("controller_versions") or {}).get("teams", {}).get(record["team"], {}).get("definition")
+        details["wiring_tested"] = details["definition"] == tested_definition
+        details["can_save"] = bool((details["files"] or details["definition_changed"]) and tested
+                                   and record["status"] in ("ready", "finished")
+                                   and record.get("verified_draft") and details["wiring_tested"])
         return details
 
     def finish_draft(self, source, action, title=None, comparison=None):
@@ -469,6 +481,8 @@ class DecisionTimelines:
                 if not isinstance(title, str) or not 0 < len(title.strip()) <= 100 or any(ord(c) < 32 for c in title):
                     raise ValueError("Enter a change title of up to 100 characters.")
                 details = self.draft_details(record)
+                if record.get("verified_draft") and not details["wiring_tested"]:
+                    raise ValueError("The controller wiring changed after the replay. Replay the draft before saving.")
                 if not details["can_save"]:
                     raise ValueError("Replay the draft's source changes before saving a version.")
                 path = Path(record["record"])
@@ -496,7 +510,7 @@ class DecisionTimelines:
                                updated_at=now, report=report,
                                source=source, team=record["team"], draft_branch=record["branch"],
                                tested_build=record["build"], replay_mode=record["run_mode"],
-                               **({"definition": identity["definition"]} if "definition" in identity else {}))
+                               **({"definition": details["definition"]} if details["definition"] else {}))
                 release = commit_release(self.workspace_stack(record), path, release, record["build"])
                 self.store_release(release)
                 record.update(draft_state="saved", saved_release=release, expected_commit=release["commit"],
@@ -554,8 +568,6 @@ class DecisionTimelines:
             ):
                 raise ValueError("The saved controller checkout no longer matches its version.")
             manifest = json.loads(Path(record["record"]).read_text()) if record.get("record") else {}
-            if record.get("draft_state") and not changed_runtime(stack, manifest["base_commit"]):
-                raise ValueError("Apply the coaching change in the draft workspace before replaying it.")
             if record.get("controller") and build and not build["working_copy_sha256"]:
                 record["controller"]["updated_at"] = git(
                     stack, "show", "-s", "--format=%cI", build["commit"]
@@ -565,6 +577,11 @@ class DecisionTimelines:
                 record, manifest, build, options.get("team_strategies"), recorded
             )
             target = record.get("team", "blue")
+            if record.get("draft_state") and not (
+                versions["teams"][target].get("definition") != record["controller"].get("definition")
+                or changed_runtime(stack, manifest["base_commit"])
+            ):
+                raise ValueError("Apply the coaching change in the draft workspace before replaying it.")
             strategies = options.get("team_strategies") or {
                 team: {"strategy": "balanced", "pass_preference": 0} for team in ("blue", "yellow")
             }

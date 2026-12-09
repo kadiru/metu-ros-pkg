@@ -7,7 +7,7 @@ from pathlib import Path
 import re
 import subprocess
 
-from roboturk.five_strategy import DECISION_CONTROLLERS, pass_modules
+from roboturk.five_strategy import DECISION_CONTROLLERS, validate_connection_revisions
 
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -25,7 +25,8 @@ def load_catalog():
         if "definition" in release:
             if release["implementation"] != "pass-handoff":
                 raise ValueError(f"Controller release {release_id} requires the pass handoff.")
-            pass_modules(release["definition"])
+            parent = releases.get(release.get("parent"), {})
+            validate_connection_revisions(release["definition"], parent.get("definition"))
     return catalog
 
 

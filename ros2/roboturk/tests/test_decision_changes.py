@@ -266,6 +266,72 @@ def test_controller_picker_orders_numeric_versions_before_dates(change_tool):
     ]
 
 
+def test_draft_can_rewire_one_connection_and_save_only_the_tested_definition(change_tool, tmp_path, monkeypatch):
+    timeline = importlib.import_module("decision_timeline")
+    from roboturk.five_strategy import WIRED_DEFINITION, decode_strategies, pass_connections
+
+    repo = tmp_path / "repo"
+    stack = repo / "ros2/roboturk"
+    runner = stack / "scripts/run_five_roles.py"
+    runner.parent.mkdir(parents=True)
+    runner.write_text("# Test fixture for writing a Webots launch spec.\n")
+    git = change_tool.git
+    git(repo, "init", "-b", "master")
+    git(repo, "config", "user.name", "Kadir Uyanik")
+    git(repo, "config", "user.email", "717445+kadiru@users.noreply.github.com")
+    git(repo, "add", ".")
+    git(repo, "commit", "-m", "Base wiring")
+    base = git(repo, "rev-parse", "HEAD")
+    service = timeline.DecisionTimelines(tmp_path, None, stack=stack)
+    evaluator = dict(caller="pass-handoff", slot="pass_evaluator", module="ranked-v1", revision=1)
+    release = dict(caller="pass-handoff", slot="pass_release", module="flat-or-chip-v1", revision=1)
+    definition = dict(format=WIRED_DEFINITION, connections=[evaluator, release])
+    parent = dict(id="original", name="Hoca Team", version="1.2.1", created_at="yesterday",
+                  implementation="pass-handoff", definition=definition)
+    monkeypatch.setattr(service, "installed_controllers", {"original": parent})
+    request = request_value()
+    request["evidence"]["source"]["seed"] = 123
+    match = {"seed": 123, "dt": .04, "frames": [{}] * 100}
+    recorded = dict(build={"commit": base}, teams={"yellow": parent, "blue": dict(implementation="balanced")})
+    record, _ = service.create("/matches/123456789abc/", request, match, recorded=recorded, draft=True)
+    path = Path(record["record"])
+    manifest = json.loads(path.read_text())
+    rewired = dict(evaluator, module="motion-aware-v1")
+    manifest["controller_definition"] = dict(definition, connections=[rewired, release])
+    path.write_text(json.dumps(manifest))
+    with pytest.raises(ValueError, match="Increase the pass_evaluator connection revision"):
+        service.draft_details(record)
+    for bad in (dict(definition, connections=[evaluator, evaluator]), dict(definition, connections=[evaluator]),
+                dict(definition, connections=[evaluator, dict(release, module="ranked-v1")]),
+                dict(definition, connections=[evaluator, dict(release, revision=True)])):
+        with pytest.raises(ValueError):
+            pass_connections(bad)
+    rewired["revision"] = 2
+    path.write_text(json.dumps(manifest))
+    monkeypatch.setattr(timeline, "fork_input", lambda *args: {"options": {}})
+    monkeypatch.setattr(timeline, "subprocess", Mock())
+    monkeypatch.setattr(timeline, "Thread", Mock())
+    key = record["source"]
+    running = service.run(key, match, [], {}, 10, recorded["teams"])
+    spec = json.loads((service.trial_folder(running).parent / "fork.json").read_text())
+    choices = decode_strategies(spec["options"]["team_strategies"])
+    assert (choices["yellow"].pass_evaluator, choices["yellow"].pass_release) == ("motion-aware-v1", "flat-or-chip-v1")
+    assert choices["blue"].pass_evaluator is None
+    assert service.draft_details(running)["files"] == []
+    completed = dict(running, status="finished", verified_draft=True)
+    service.save(key, completed)
+    rewired["revision"] = 3
+    path.write_text(json.dumps(manifest))
+    with pytest.raises(ValueError, match="wiring changed after the replay"):
+        service.finish_draft(key, "save-version", "Motion-aware wiring")
+    rewired["revision"] = 2
+    path.write_text(json.dumps(manifest))
+    saved = service.finish_draft(key, "save-version", "Motion-aware wiring")["saved_release"]
+    assert saved["definition"] == manifest["controller_definition"]
+    assert saved["parent_id"] == "original"
+    assert git(repo, "rev-parse", "HEAD") == base
+
+
 def test_remainder_uses_playing_time_and_counts_only_postfork_outcomes(change_tool):
     remainder = importlib.import_module("match_remainder")
     first, second = remainder.PLAYING

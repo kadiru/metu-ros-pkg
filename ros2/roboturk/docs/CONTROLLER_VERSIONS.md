@@ -52,6 +52,12 @@ In the B1 replay, Ranked completed a pass to B4. Motion-aware initially picked B
 
 Each row covers the same 24 eight-second Webots starts against Hoca Team v1.0.0 on Yellow. The handoff completed six of eight starts in the layout with two blocked forward lanes. Motion-aware completed four and Ranked completed one in that layout. The [per-start comparison report](../media/match-viewer/pass-handoff-comparison.json) includes the pinned build, exact seeds, outcomes, and contacts.
 
+### Versioned pass modules
+
+**Hoca Team v1.2.0 · Flat or chip** keeps the pass-handoff play and pins two module IDs in the catalog's `roboturk.controller_definition.v1` record. `ranked-v1` proposes the receiver and target, including outlets with a blocked ground lane. `flat-or-chip-v1` selects the release. It prefers a reachable flat pass with at least 0.20 m of ground-lane clearance. If the lane is blocked, it checks loft clearance, the landing area and the kick limit. The play reserves the receiver, rechecks the release while the robots prepare, and can hold possession if neither release qualifies. The selected release and receiver evaluation are recorded on the actual kick event. Open **Why flat?** or **Why chip?** in the expanded pass event in Hoca.
+
+The two [flat](../media/match-viewer/replays/pass-release-flat/) and [chip](../media/match-viewer/replays/pass-release-chip/) Webots demonstrations start with B1 in possession and B2 facing it. They use the same seed, Blue v1.2.0, and Yellow v1.0.0. Only Y1's lateral starting position changes. With Y1 0.65 m off the lane, B1 passed flat at 2.24 m/s and B2 secured it at 1.84 s. With Y1 in the lane, B1 chipped at 4.27 m/s and 38°, and B2 secured it at 1.08 s. These are staged starts. Each archive includes its starting state and source build for reproduction.
+
 ### Pre-kick losses
 
 The handoff lost three opening possessions before it could pass. Each loss followed multiple receiver setups and cancellations as Y1 closed on the carrier. The follow-up reruns those three archived Webots openings against the same Yellow controller. It requires identical initial samples for all variants and an exact match to each archived v1.1.0 trajectory.

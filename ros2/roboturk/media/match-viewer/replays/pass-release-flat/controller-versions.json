@@ -1,0 +1,81 @@
+{
+  "format": "roboturk.match_versions.v1",
+  "build": {
+    "number": 88,
+    "commit": "517010f8557a5af8fca795218f95a52a32453f91",
+    "working_copy_sha256": null
+  },
+  "teams": {
+    "blue": {
+      "id": "team-wide@1.2.0",
+      "name": "Hoca Team",
+      "title": "Flat or chip",
+      "version": "1.2.0",
+      "implementation": "pass-handoff",
+      "definition": {
+        "format": "roboturk.controller_definition.v1",
+        "modules": {
+          "pass_evaluator": "ranked-v1",
+          "pass_release": "flat-or-chip-v1"
+        }
+      },
+      "parent": "team-wide@1.1.0",
+      "description": "Prepare one receiver and choose a flat pass or a chip based on the lane.",
+      "trigger": "Let the same pass-and-receive play stay available when a defender closes the ground lane.",
+      "changes": [
+        {
+          "layer": "plays",
+          "description": "Pin the receiver evaluator and release selector in the controller definition."
+        },
+        {
+          "layer": "skills",
+          "description": "Select a flat pass when the ball can reach the receiver in a clear ground lane, or a chip that clears the blocker and has room to land."
+        }
+      ],
+      "depends_on": [
+        "plays",
+        "roles",
+        "skills"
+      ],
+      "introduced_by": "e9924530cf4d27114496c8b7bd38b2e4fbf2dcd7",
+      "moments": []
+    },
+    "yellow": {
+      "id": "team-wide@1.0.0",
+      "name": "Hoca Team",
+      "title": "Team-wide assignment",
+      "version": "1.0.0",
+      "implementation": "balanced",
+      "parent": null,
+      "description": "Assign roles together to reduce travel and role changes.",
+      "trigger": "Register the existing team-wide allocator as the initial comparison baseline.",
+      "changes": [
+        {
+          "layer": "roles",
+          "description": "Use the existing minimum-cost team assignment."
+        }
+      ],
+      "depends_on": [
+        "strategy",
+        "plays",
+        "roles"
+      ],
+      "introduced_by": "9442b694afb7e9f0f58e7de67194690628ae419a",
+      "moments": []
+    }
+  },
+  "artifacts": {
+    "world": {
+      "path": "src/roboturk_ros/webots/worlds/ssl_five_roles.wbt",
+      "sha256": "ce730586d34161dba30bd49e03c49c751c2a4788d2072c55e78ad620573c452f"
+    },
+    "pass_ranker": {
+      "path": "policies/recipient_3v3_v1/selectors.json",
+      "sha256": "3e38092a7a744689aa141a3a408c1bf15d2980ff91f6a51d264f0e0f7f57fd15"
+    },
+    "receive_profile": {
+      "path": "policies/five_receive_v1/policy.json",
+      "sha256": "1a9a528a187d8a08d318c4fbb989d897e92674e5157c543b5dab739ee603a1ee"
+    }
+  }
+}

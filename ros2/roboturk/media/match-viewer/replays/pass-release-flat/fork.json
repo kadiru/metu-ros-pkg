@@ -1,0 +1,153 @@
+{
+  "robots": [
+    [
+      "blue",
+      0,
+      -4.2,
+      0,
+      0,
+      0.0,
+      0.0,
+      0.0
+    ],
+    [
+      "blue",
+      1,
+      -0.115,
+      0,
+      0,
+      0.0,
+      0.0,
+      0.0
+    ],
+    [
+      "blue",
+      2,
+      2.35,
+      0,
+      3.141592653589793,
+      0.0,
+      0.0,
+      0.0
+    ],
+    [
+      "blue",
+      3,
+      -1.6,
+      1.85,
+      0,
+      0.0,
+      0.0,
+      0.0
+    ],
+    [
+      "blue",
+      4,
+      -1.65,
+      -1.85,
+      0,
+      0.0,
+      0.0,
+      0.0
+    ],
+    [
+      "yellow",
+      0,
+      4.2,
+      0,
+      3.141592653589793,
+      0.0,
+      0.0,
+      0.0
+    ],
+    [
+      "yellow",
+      1,
+      0.82,
+      0.65,
+      3.141592653589793,
+      0.0,
+      0.0,
+      0.0
+    ],
+    [
+      "yellow",
+      2,
+      2.85,
+      1.7,
+      3.141592653589793,
+      0.0,
+      0.0,
+      0.0
+    ],
+    [
+      "yellow",
+      3,
+      2.85,
+      -1.7,
+      3.141592653589793,
+      0.0,
+      0.0,
+      0.0
+    ],
+    [
+      "yellow",
+      4,
+      0.7,
+      -1.8,
+      3.141592653589793,
+      0.0,
+      0.0,
+      0.0
+    ]
+  ],
+  "ball": [
+    0.0,
+    0.0,
+    0.0,
+    0.0,
+    0.0215,
+    0.0
+  ],
+  "sign": 1,
+  "owner": 1,
+  "score": [
+    0,
+    0
+  ],
+  "options": {
+    "team_strategies": {
+      "blue": {
+        "strategy": "balanced",
+        "pass_preference": 0,
+        "controller": "pass-handoff",
+        "controller_definition": {
+          "format": "roboturk.controller_definition.v1",
+          "modules": {
+            "pass_evaluator": "ranked-v1",
+            "pass_release": "flat-or-chip-v1"
+          }
+        }
+      },
+      "yellow": {
+        "strategy": "balanced",
+        "pass_preference": 0,
+        "controller": "balanced"
+      }
+    },
+    "team_limits": {
+      "blue": {
+        "max_speed": 3.0,
+        "max_omega": 8.0,
+        "max_acceleration": 5.0,
+        "max_kick": 6.5
+      },
+      "yellow": {
+        "max_speed": 3.0,
+        "max_omega": 8.0,
+        "max_acceleration": 5.0,
+        "max_kick": 6.5
+      }
+    }
+  }
+}

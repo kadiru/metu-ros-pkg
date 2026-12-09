@@ -59,7 +59,7 @@
       ],
       "depends_on": ["plays", "roles", "skills"],
       "introduced_by": "e9924530cf4d27114496c8b7bd38b2e4fbf2dcd7",
-      "moments": []
+      "moments": ["flat-outlet", "chip-over-defender"]
     },
     "local-priority@1.0.0": {
       "name": "Hoca Local",
@@ -92,6 +92,20 @@
     }
   },
   "moments": {
+    "flat-outlet": {
+      "name": "B1 → B2 · Flat pass",
+      "description": "Open the pass event to see why B1 used a flat kick with Y1 clear of the ground lane.",
+      "archive": "media/match-viewer/replays/pass-release-flat",
+      "frame": 0,
+      "robot": 1
+    },
+    "chip-over-defender": {
+      "name": "B1 → B2 · Chip over Y1",
+      "description": "The same controller chooses a chip when Y1 blocks the ground lane. Open the pass event to see the reason.",
+      "archive": "media/match-viewer/replays/pass-release-chip",
+      "frame": 0,
+      "robot": 1
+    },
     "yellow-crowded-outlet": {
       "name": "Yellow's crowded outlet",
       "description": "Y2 passes to Y3 under pressure from B2 and B3. Compare with Y4 as the outlet while holding Blue's controller fixed.",

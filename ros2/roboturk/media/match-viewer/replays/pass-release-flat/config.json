@@ -1,0 +1,43 @@
+{
+  "team_strategies": {
+    "blue": {
+      "strategy": "balanced",
+      "pass_preference": 0,
+      "controller": "pass-handoff",
+      "controller_definition": {
+        "format": "roboturk.controller_definition.v1",
+        "modules": {
+          "pass_evaluator": "ranked-v1",
+          "pass_release": "flat-or-chip-v1"
+        }
+      }
+    },
+    "yellow": {
+      "strategy": "balanced",
+      "pass_preference": 0,
+      "controller": "balanced"
+    }
+  },
+  "team_limits": {
+    "blue": {
+      "max_speed": 3.0,
+      "max_omega": 8.0,
+      "max_acceleration": 5.0,
+      "max_kick": 6.5
+    },
+    "yellow": {
+      "max_speed": 3.0,
+      "max_omega": 8.0,
+      "max_acceleration": 5.0,
+      "max_kick": 6.5
+    }
+  },
+  "receive_profile": {
+    "cushion": 0.65,
+    "grip": 6.0,
+    "opening": 0.18
+  },
+  "pass_intercepts": true,
+  "spin_releases": true,
+  "touchline_recovery": true
+}

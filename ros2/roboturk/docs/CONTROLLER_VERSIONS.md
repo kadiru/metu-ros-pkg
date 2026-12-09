@@ -58,6 +58,10 @@ Each row covers the same 24 eight-second Webots starts against Hoca Team v1.0.0 
 
 The two [flat](../media/match-viewer/replays/pass-release-flat/) and [chip](../media/match-viewer/replays/pass-release-chip/) Webots demonstrations start with B1 in possession and B2 facing it. They use the same seed, Blue v1.2.0, and Yellow v1.0.0. Only Y1's lateral starting position changes. With Y1 0.65 m off the lane, B1 passed flat at 2.24 m/s and B2 secured it at 1.84 s. With Y1 in the lane, B1 chipped at 4.27 m/s and 38°, and B2 secured it at 1.08 s. These are staged starts. Each archive includes its starting state and source build for reproduction.
 
+**Hoca Team v1.2.1 · Versioned pass connections** uses the same modules and rules. The `roboturk.controller_definition.v2` format names the calling play, slot, installed module and connection revision for each link. The play resolves both configured links when the match starts. Hoca records the definition alongside each team's release and shows the links in **Coach → Controllers → Controller history**.
+
+Use v1.2.1 or a later wired release as a coaching base when changing a connection. Copy its definition into the draft's `candidate.json` as `controller_definition`, update the module for the affected slot, and increment that connection's `revision`. The release continues to record the parent and the exact wiring replayed. See the [coaching workflow](DECISION_CHANGES.md#coach-a-moment).
+
 ### Pre-kick losses
 
 The handoff lost three opening possessions before it could pass. Each loss followed multiple receiver setups and cancellations as Y1 closed on the carrier. The follow-up reruns those three archived Webots openings against the same Yellow controller. It requires identical initial samples for all variants and an exact match to each archived v1.1.0 trajectory.

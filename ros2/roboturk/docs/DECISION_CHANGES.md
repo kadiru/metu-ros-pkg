@@ -24,6 +24,8 @@ flowchart TD
 
 Use `candidate.json`'s `change_plan.changes` for a short summary of the whole draft, and add `coaching_results` to attribute implemented changes to individual requests. Use lists of short descriptions keyed by `original` for the first request or by each later request's filename without `.json`. Hoca shows the summary above the newest-first history, marks requests without implementation details as pending, and saves the history with the released version. Open the parent link to follow the controller's earlier releases.
 
+For a pass-handoff draft, `controller_definition` in `candidate.json` can replace the parent's wiring. Use the explicit format and increment the revision for each slot whose module changes. A wiring edit can be replayed and saved without changing Python files. Editing the wiring after a replay requires a new run before saving.
+
 The B1 example is available at 0:03.68 in match `9cda44b067a3` with Blue's recorded controller selected. **Use B1 pass example** applies the Relay Outlet source change to the draft worktree. The resulting draft gives B1 a shielded turn and a pass back to B3 before B1 and B4 spread wide for a return pass.
 
 Coaching requests mark their source frames on the scrubber and in Match events with one marker per coached team. **Filters → Coached moments** controls these markers. Trial replays show markers from the shared match up to their own fork.

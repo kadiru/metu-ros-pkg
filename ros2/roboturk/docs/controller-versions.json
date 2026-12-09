@@ -1,6 +1,6 @@
 {
   "format": "roboturk.controller_catalog.v1",
-  "installed": ["team-wide@1.0.0", "team-wide@1.1.0", "team-wide@1.2.0", "local-priority@1.0.0", "coordinated@1.0.0"],
+  "installed": ["team-wide@1.0.0", "team-wide@1.1.0", "team-wide@1.2.0", "team-wide@1.2.1", "local-priority@1.0.0", "coordinated@1.0.0"],
   "components": {
     "strategy": {"name": "Team playbook", "depends_on": ["plays"], "source": "src/roboturk_core/roboturk/five_strategy.py"},
     "plays": {"name": "5v5 plays and restart handoffs", "depends_on": ["roles", "skills"], "source": "src/roboturk_core/roboturk/five_play.py"},
@@ -60,6 +60,28 @@
       "depends_on": ["plays", "roles", "skills"],
       "introduced_by": "e9924530cf4d27114496c8b7bd38b2e4fbf2dcd7",
       "moments": ["flat-outlet", "chip-over-defender"]
+    },
+    "team-wide@1.2.1": {
+      "name": "Hoca Team",
+      "title": "Versioned pass connections",
+      "version": "1.2.1",
+      "implementation": "pass-handoff",
+      "definition": {
+        "format": "roboturk.controller_definition.v2",
+        "connections": [
+          {"caller": "pass-handoff", "slot": "pass_evaluator", "module": "ranked-v1", "revision": 1},
+          {"caller": "pass-handoff", "slot": "pass_release", "module": "flat-or-chip-v1", "revision": 1}
+        ]
+      },
+      "parent": "team-wide@1.2.0",
+      "description": "The same flat-or-chip play with individually versioned module connections.",
+      "trigger": "Record and review each link between the play and its passing modules.",
+      "changes": [
+        {"layer": "plays", "description": "Read the pass evaluator and release selector from explicit, independently versioned connections."}
+      ],
+      "depends_on": ["plays", "roles", "skills"],
+      "introduced_by": "1cd64780e93198985c473da10da55d816ca20eb2",
+      "moments": []
     },
     "local-priority@1.0.0": {
       "name": "Hoca Local",

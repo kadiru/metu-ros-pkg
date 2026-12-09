@@ -179,7 +179,7 @@ h3 { margin-bottom: 5px; font-size: 12px; font-weight: 650; color: var(--muted);
 #replay-time { text-align: right; white-space: nowrap; }
 input[type="range"] { width: 100%; margin: 7px 0 8px; accent-color: var(--mint); cursor: pointer; }
 #scrub { min-width: 0; height: 14px; margin: 0; }
-.watch-controls { position: relative; display: grid; grid-template-columns: auto minmax(0, 1fr) auto auto; align-items: center; gap: 8px; }
+.watch-controls { position: relative; display: grid; grid-template-columns: auto minmax(0, 1fr) auto; align-items: center; gap: 8px; }
 #watch-label { color: var(--muted); font-size: 11px; font-weight: 650; }
 .choice-menu {
   min-width: 0;
@@ -198,7 +198,6 @@ input[type="range"] { width: 100%; margin: 7px 0 8px; accent-color: var(--mint);
 .playback .choice-menu-options { top: auto; bottom: calc(100% + 5px); }
 #playback-rate { min-width: 72px; }
 #playback-rate .choice-menu-options { inset-inline: 0 auto; min-width: 78px; }
-#timeline-fork { min-height: 34px; padding: 5px 9px; font-size: 11px; }
 .history-menu { position: static; }
 .history-menu > summary { display: grid; place-items: center; width: 23px; min-height: 23px; padding: 0; border-radius: 50%; }
 .history-menu > summary::after { content: none; }
@@ -430,8 +429,6 @@ button.primary:hover { background: #c1eed3; }
   .masthead { flex-wrap: wrap; }
   .mode-picker, .practice-options { grid-template-columns: 1fr; }
   .top-limits { grid-template-columns: repeat(2, minmax(0, 1fr)); }
-  .watch-controls { grid-template-columns: auto minmax(0, 1fr) auto; }
-  #timeline-fork { grid-column: 2 / -1; justify-self: end; }
 }
 @media (pointer: coarse) {
   .playbar button, .playbar .choice-menu > summary, .roster-select { min-height: 44px; }

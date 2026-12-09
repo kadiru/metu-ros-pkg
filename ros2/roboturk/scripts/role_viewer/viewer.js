@@ -28,7 +28,6 @@ const tryController = byId("try-controller");
 const requestChangeButton = byId("review-change");
 const coachingWorkspace = byId("coaching-workspace");
 const coachToggle = byId("coach-toggle");
-const controllerEntry = byId("timeline-fork");
 const coachingSections = [...byId("coaching-sections").querySelectorAll("button")];
 const coachExample = byId("load-coach-example");
 let coachingTrigger = null;
@@ -248,7 +247,6 @@ function showCoachingSection(section, trigger) {
   if (trigger && !coachingWorkspace.contains(trigger)) coachingTrigger = trigger;
   coachingWorkspace.hidden = false;
   coachToggle.setAttribute("aria-expanded", "true");
-  controllerEntry.setAttribute("aria-expanded", String(section === "controller-panel"));
   for (const button of coachingSections) {
     const panel = byId(button.getAttribute("aria-controls"));
     const active = panel.id === section;
@@ -259,7 +257,7 @@ function showCoachingSection(section, trigger) {
 
 function closeCoaching() {
   coachingWorkspace.hidden = true;
-  for (const button of [coachToggle, controllerEntry]) button.setAttribute("aria-expanded", "false");
+  coachToggle.setAttribute("aria-expanded", "false");
   (coachingTrigger?.isConnected ? coachingTrigger : coachToggle).focus();
   coachingTrigger = null;
 }
@@ -557,9 +555,10 @@ function showPassComparison() {
     ? `v1.1.0 lost possession at ${replayTime(study.original_loss_s, 2)}. Every trial starts from the same recorded state against the same Yellow controller.`
     : `${study.seconds} s from ${replayTime(timeline.fork_time, 2)} · Same starting state and ${teams[study.opponent].label} controller in every trial.`;
   panel.hidden = false;
-  panel.open = match.active_timeline === "branch";
+  const onTrial = match.active_timeline === "branch";
+  panel.open = onTrial && !study.cases;
   if (study.fresh) showFreshPassStarts(study.fresh);
-  const watched = panel.open && study.runs.find(trial => trial.variant === match.trial_variant);
+  const watched = onTrial && study.runs.find(trial => trial.variant === match.trial_variant);
   if (!watched) return;
   const steps = openingPassSteps(watched, timeline.fork_tick, frames, keys, events, robotName);
   if (!steps.length) return;
@@ -1205,7 +1204,6 @@ function render() {
   scrub.setAttribute("aria-valuetext", `${replayTime(frame.t)} elapsed`);
   review.update(frameIndex, !livePage || (!following || finished) && !matchFailed, sourceHeader);
   requestChangeButton.disabled = false;
-  byId("timeline-fork").disabled = false;
   byId("branch-current").disabled = false;
   if (openCoaching && (!livePage || requestedFrame === null)) {
     openCoaching = false;
@@ -1607,7 +1605,6 @@ byId("change-team").addEventListener("change", event => {
   updateChangeController();
 });
 byId("controller-toggle").hidden = !branchControllers.length;
-controllerEntry.hidden = !branchControllers.length;
 byId("branch-toggle").hidden = !match.decision_timeline;
 if (match.setup_url || match.controller_versions || match.legacy_controllers) {
   byId("watch-controls").hidden = false;
@@ -1618,7 +1615,7 @@ showPassComparison();
 showCoachingDraft();
 if (match.decision_timeline && replayQuery.get("workspace") === "branches") showCoachingSection("branch-tools");
 
-function showControllerPanel(trigger) {
+function showControllerPanel() {
   if (trialController.value === undefined) {
     const timeline = match.decision_timeline;
     const team = timeline?.team;
@@ -1627,12 +1624,8 @@ function showControllerPanel(trigger) {
     showControllerReport();
   }
   tryController.disabled = !frames.length;
-  showCoachingSection("controller-panel", trigger);
+  showCoachingSection("controller-panel");
 }
-controllerEntry.addEventListener("click", () => {
-  showControllerPanel(controllerEntry);
-  trialController.focus();
-});
 coachToggle.addEventListener("click", () => {
   if (!coachingWorkspace.hidden) {
     coachingTrigger = coachToggle;

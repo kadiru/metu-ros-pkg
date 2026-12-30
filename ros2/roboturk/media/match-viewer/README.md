@@ -18,6 +18,16 @@ Set `ROBOTURK_RUNTIME` to the installed runtime directory if it lives outside `.
 
 Open setup at the address printed by the viewer service. The `scripts/role_viewer/setup.html` template offers a link to the default live address when opened from disk. Saved match URLs under the same session directory reopen as replays after a service restart.
 
+### Review a saved match
+
+Open **Saved matches** from setup or a match. Search by date, match ID, or controller version. **Replay from start** opens the original Webots recording at kickoff. Select an event or pause and use **Resume** to return to that frame and robot later. Use **Coach** to attach another event to the team's draft. The original replay stays available.
+
+Keep the same session directory when restarting Hoca. Each launch writes its UTC creation time and mode to `<id>/match.json`. The library displays local time, with estimates for older games taken from the original setup file. The launch spec, controller snapshots, role frames, positions, actions and referee data stay in the session directory. The viewer reconstructs the match from telemetry. No video capture or new simulation is required. Only complete matches through full time appear in the list. Trials and interrupted runs stay separate.
+
+`<id>/review.json` stores the last paused or selected frame and robot independently of the match and its controller drafts. Opening a match from the beginning or viewing a branch leaves this position alone. Freeform review notes remain in the current browser's local storage.
+
+If another teammate takes possession while the intended receiver still has the Receiver role, the event list marks the takeover. Expand the original pass to jump directly to that frame and highlight both players. The marker uses recorded possession, so a deflection alone does not count.
+
 | Mode | Match setup |
 | --- | --- |
 | Practice | Choose each team's decision controller, playbook, and passing preference. The four top-bar sliders control all ten robots. |

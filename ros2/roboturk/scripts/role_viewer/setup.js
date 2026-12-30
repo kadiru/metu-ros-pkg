@@ -134,6 +134,97 @@ form.addEventListener("submit", async (event) => {
   start.disabled = false;
 });
 
+let recordings = [];
+const search = byId("match-search");
+const listing = byId("match-list");
+const statusLine = byId("library-status");
+const playedAt = new Intl.DateTimeFormat("en-US", {
+  year: "numeric", month: "short", day: "numeric", hour: "numeric", minute: "2-digit",
+  second: "2-digit", timeZoneName: "short",
+});
+
+function part(tag, text, className = "") {
+  const node = document.createElement(tag);
+  node.textContent = text;
+  node.className = className;
+  return node;
+}
+
+function elapsed(seconds) {
+  const ticks = Math.round(seconds * 100);
+  return `${Math.floor(ticks / 6000)}:${((ticks % 6000) / 100).toFixed(2).padStart(5, "0")}`;
+}
+
+function showRecordings() {
+  const query = search.value.trim().toLowerCase().split(/\s+/);
+  listing.replaceChildren();
+  for (const game of recordings) {
+    const row = document.createElement("article");
+    const played = new Date(game.created_at);
+    const stamp = part("time", playedAt.format(played));
+    stamp.dateTime = game.created_at;
+    const mode = game.mode === "practice" ? "Practice" : "Game";
+    const date = part("div", "", "recording-date");
+    date.append(stamp, part("span", `${mode} · ${game.periods} × ${game.half_seconds} s · ${game.id}`));
+    if (game.estimated) date.append(part("small", "Estimated from original setup"));
+    const matchup = part("div", "", "recording-teams");
+    for (const [index, color] of teams.entries()) {
+      const { name, version } = game.teams[color];
+      const team = part("div", "", color);
+      team.append(part("b", color === "blue" ? "Blue" : "Yellow"),
+        part("span", `${name} v${version}`), part("strong", game.score[index]));
+      matchup.append(team);
+    }
+    const actions = part("div", "", "replay-links");
+    const url = `/matches/${game.id}/`;
+    if (game.review) {
+      const { frame, robot, seconds } = game.review;
+      const resume = part("a", `Resume ${elapsed(seconds)} · ${robot}`, "setup-link");
+      resume.href = `${url}?frame=${frame}&robot=${encodeURIComponent(robot)}`;
+      actions.append(resume);
+    }
+    const replay = part("a", game.review ? "From start" : "Replay from start", "setup-link");
+    replay.href = url + "?frame=0";
+    actions.append(replay);
+    row.append(date, matchup, actions);
+    const dateKey = [played.getFullYear(), played.getMonth() + 1, played.getDate()]
+      .map(value => String(value).padStart(2, "0")).join("-");
+    const haystack = [row.textContent, dateKey, ...teams.map(t => game.teams[t].id)]
+      .join(" ").toLowerCase();
+    if (query.every(word => haystack.includes(word))) listing.append(row);
+  }
+  statusLine.textContent = !recordings.length ? "Finished matches will appear here after the final whistle."
+    : !listing.children.length ? "No matches found." : "Newest first · Pause or select an event to save your place.";
+}
+
+async function changeView() {
+  const saved = location.hash === "#recordings";
+  const title = saved ? "Saved matches" : "Match setup";
+  document.title = "Hoca · " + title;
+  byId("setup-title").textContent = title;
+  byId("switch-view").href = saved ? "#setup" : "#recordings";
+  byId("switch-view").textContent = saved ? "New match" : "Saved matches";
+  form.hidden = byId("motion-limits").hidden = document.querySelector(".version-history").hidden = saved;
+  byId("recordings").hidden = !saved;
+  if (!saved) return;
+  search.disabled = true;
+  listing.replaceChildren();
+  statusLine.textContent = "Loading saved matches…";
+  try {
+    const response = await fetch("/matches");
+    if (!response.ok) throw new Error();
+    recordings = (await response.json()).matches;
+    showRecordings();
+    search.disabled = !recordings.length;
+  } catch {
+    statusLine.textContent = "Could not load saved matches. Refresh to try again.";
+  }
+}
+
+search.addEventListener("input", showRecordings);
+window.addEventListener("hashchange", changeView);
+window.addEventListener("pageshow", event => { if (event.persisted) changeView(); });
 updateMode();
+changeView();
 byId("setup-offline").hidden = true;
 byId("setup-app").hidden = false;

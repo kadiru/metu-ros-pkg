@@ -1,6 +1,7 @@
 """Validate spectator setup and launch one local Webots match at a time."""
 
 from dataclasses import dataclass
+from datetime import datetime, timezone
 import json
 import os
 from pathlib import Path
@@ -127,6 +128,13 @@ class MatchSessions:
             spec["controller_versions"] = versions
             directory = self.root / uuid4().hex[:12]
             directory.mkdir(parents=True)
+            # The launch time belongs to the original game, independent of replay exports.
+            metadata = dict(
+                created_at=datetime.now(timezone.utc).isoformat(),
+                mode=options["mode"],
+                team=options.get("team"),
+            )
+            (directory / "match.json").write_text(json.dumps(metadata, indent=2) + "\n")
             if options["mode"] == "practice":
                 limit_path = directory / "motion-limits.json"
                 write_limits(limit_path, options.get("limits", GAME_LIMITS))

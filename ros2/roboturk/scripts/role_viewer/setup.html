@@ -15,9 +15,16 @@
   <main id="setup-app" class="app setup" hidden>
     <header class="masthead">
       <div class="brand-mark" aria-hidden="true"><i></i><i></i><i></i></div>
-      <div><span class="brand">Hoca · RoboTurk</span><h1>Match setup</h1></div>
+      <div><span class="brand">Hoca · RoboTurk</span><h1 id="setup-title">Match setup</h1></div>
       <div id="motion-limits" class="top-limits" role="group" aria-label="Shared motion limits"></div>
+      <a id="switch-view" class="setup-link" href="#recordings">Saved matches</a>
     </header>
+    <section id="recordings" hidden aria-labelledby="setup-title">
+      <input id="match-search" type="search" aria-label="Search saved matches"
+             placeholder="Find a date, controller version or match ID">
+      <p id="library-status" role="status"></p>
+      <div id="match-list"></div>
+    </section>
     <form id="setup-form">
       <fieldset class="mode-picker">
         <legend>Mode</legend>
@@ -78,6 +85,7 @@
       <div class="start-row">
         <button class="primary" id="start-match" type="submit">Start practice</button>
         <span id="match-duration" class="label"></span>
+        <small>Full matches are saved automatically on this computer.</small>
       </div>
       <p id="setup-error" role="alert"></p>
       <a id="active-match" hidden>Open the running match</a>

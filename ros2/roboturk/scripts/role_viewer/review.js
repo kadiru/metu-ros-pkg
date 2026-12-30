@@ -14,6 +14,13 @@ function passLabel(type, launch, robotName) {
   return `${robotName(launch.actor)} ${technique} to ${robotName(launch.receiver)}`;
 }
 
+// A confirmed holder can change before the controller retires the Receiver role.
+function teammateTakeover(frame, pass, keys) {
+  const owner = frame.owner;
+  return Boolean(pass && keys[owner] && owner !== pass.actor && owner !== pass.receiver
+    && keys[owner][0] === keys[pass.actor]?.[0] && frame.roles[pass.receiver] === "Receiver");
+}
+
 function createReviewIndex(frames, keys, events, robotName, roleName) {
   const markers = [];
   const deflections = new Map();
@@ -23,6 +30,8 @@ function createReviewIndex(frames, keys, events, robotName, roleName) {
   let ballState = null;
   let nextFrame = 0;
   let nextEvent = 0;
+  let nextLaunch = 0;
+  let pendingPass = null;
 
   function update() {
     for (; nextFrame < frames.length; nextFrame++) {
@@ -30,23 +39,35 @@ function createReviewIndex(frames, keys, events, robotName, roleName) {
       const frame = frames[tick];
       const previous = frames[tick - 1];
       const inPlay = !frame.mode || frame.mode === "running";
+      // A kick at frame N can first affect observed possession at frame N + 1.
+      while (nextLaunch < events.length && events[nextLaunch][0] < tick) {
+        const [, , type, , kick] = events[nextLaunch++];
+        if (kick?.origin) pendingPass = passLabel(type, kick, robotName) ? kick : null;
+      }
+      if (pendingPass && frame.roles[pendingPass.receiver] !== "Receiver") pendingPass = null;
       if (!inPlay || previous?.restart !== frame.restart) {
         lastOwner = null;
         ballState = null;
+        pendingPass = null;
       }
       if (inPlay) {
         const owner = keys[frame.owner] ? frame.owner : null;
-        const state = frame.roles.includes("Receiver") ? "pass" : owner === null ? "loose" : "owned";
+        const takeover = teammateTakeover(frame, pendingPass, keys);
+        const state = !takeover && frame.roles.includes("Receiver") ? "pass" : owner === null ? "loose" : "owned";
         if (state === "owned" && (owner !== lastOwner || ballState !== "owned")) {
           const team = keys[owner][0];
           const before = lastOwner === null ? null : keys[lastOwner][0];
-          const action = before && before !== team ? "Turnover"
+          const action = takeover ? "Takeover" : before && before !== team ? "Turnover"
             : lastOwner === null || owner === lastOwner ? "Recovery" : "Possession";
-          const label = lastOwner !== null && lastOwner !== owner
+          const label = takeover ? `${robotName(owner)} takes control · ${robotName(pendingPass.receiver)} still assigned to receive`
+            : lastOwner !== null && lastOwner !== owner
             ? `${action} · ${robotName(lastOwner)} → ${robotName(owner)}`
             : `${action} · ${robotName(owner)} secures the ball`;
           add(tick, "possession", label, before && before !== team ? [before, team] : [team],
-            { action, from: lastOwner, to: owner });
+            { action, from: lastOwner, to: owner, ...(takeover && {
+              team, receiver: pendingPass.receiver,
+              reason: `${robotName(pendingPass.actor)} aimed for ${robotName(pendingPass.receiver)}. ${robotName(owner)} has the ball but is assigned ${roleName(frame.roles[owner])}.`,
+            }) });
           lastOwner = owner;
         } else if (state === "loose" && ballState && ballState !== "loose") {
           add(tick, "possession", "Loose ball", lastOwner === null ? [] : [keys[lastOwner][0]],
@@ -109,6 +130,10 @@ function linkedPassSteps(marker, frames, keys, events, robotName, roleName) {
   for (let tick = start; tick < nextKick && tick < frames.length; tick++) {
     const frame = frames[tick];
     if (frame.restart !== first.restart || frame.stage !== first.stage || (frame.mode && frame.mode !== "running")) break;
+    if (teammateTakeover(frame, marker.pass, keys)) {
+      steps.push({ tick, label: `${robotName(frame.owner)} takes control`, robots: [frame.owner, receiver] });
+      break;
+    }
     if (frame.roles[receiver] !== "Receiver") {
       const owner = frame.owner;
       if (keys[owner] && owner !== actor) {
@@ -258,7 +283,7 @@ function createMatchReview({
   }
 
   function summaryOf(rows) {
-    const primary = ["event", "possession", "decision", "role", "note", "coach"]
+    const primary = rows.find(row => row.action === "Takeover") ?? ["event", "possession", "decision", "role", "note", "coach"]
       .map((kind) => rows.find((row) => row.kind === kind)).find(Boolean);
     let label = primary.label;
     if (primary.kind === "decision" && primary.step) {
@@ -378,8 +403,10 @@ function createMatchReview({
       }
       expandedTick = index;
       const pass = rows.find((marker) => marker.pass)?.pass;
-      linkedStep = pass ? { tick: index, robots: [pass.actor, pass.receiver], order: 0 } : null;
-      seek(index);
+      const takeover = rows.find(row => row.action === "Takeover");
+      const robots = takeover ? [takeover.to, takeover.receiver] : pass ? [pass.actor, pass.receiver] : null;
+      linkedStep = robots ? { tick: index, robots, order: 0 } : null;
+      seek(index, takeover?.to);
     });
     row.append(button);
     return row;

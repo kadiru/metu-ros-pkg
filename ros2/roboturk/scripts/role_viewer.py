@@ -2,7 +2,6 @@
 
 import argparse
 from functools import partial
-import gzip
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 import json
 from pathlib import Path
@@ -14,11 +13,14 @@ from urllib.parse import parse_qs, urlsplit
 
 import numpy as np
 
-from controller_versions import MATCH_VERSIONS_FILE, match_releases, newest_releases
+from controller_versions import match_releases, newest_releases
 from coach_drafts import RELAY_PARENT, RELAY_SOURCE, RELAY_TICK
 from decision_changes import validate_request
 from decision_timeline import TRIAL_SECONDS, DecisionTimelines, branch_replay, webots_path
 from match_remainder import match_totals
+from match_library import (
+    archive_folder, archive_ready, library, match_info, read_recording, save_review, version_path,
+)
 from match_sessions import LimitsLocked, MatchRunning, MatchSessions
 from roboturk.five_roles import CFG
 from roboturk.five_strategy import PASS_PREFERENCES, PLAYBOOKS
@@ -38,30 +40,6 @@ def trial_source(source, query):
     if variant and not re.fullmatch(r"[0-9a-f]{12}", variant):
         raise ValueError("Unknown trial.")
     return f"{source}?trial={variant}" if variant else source
-
-
-def archive_folder(folder):
-    path = Path(folder)
-    return path if (path / "roles.json.gz").is_file() else path / "match"
-
-
-def archive_ready(folder):
-    archive = archive_folder(folder)
-    return (archive / "roles.json.gz").is_file() and (archive / "positions.npz").is_file()
-
-
-def read_recording(folder):
-    folder = archive_folder(folder)
-    with gzip.open(folder / "roles.json.gz", "rt") as source:
-        log = json.load(source)
-    with np.load(folder / "positions.npz") as records:
-        samples = records["states"]
-    keys, raw_frames = log["keys"], log["frames"]
-    if not raw_frames or samples.shape != (len(raw_frames), 4 + 3 * len(keys)):
-        raise ValueError("Positions and roles must contain the same match samples")
-    if not np.isfinite(samples).all():
-        raise ValueError("Match positions must be finite")
-    return log, samples
 
 
 def live_replay(folder):
@@ -163,19 +141,26 @@ def build_data(folder, *, include_forecast=True):
         team_strategies=team_strategies,
         forecast=bundle,
     )
-    for directory in (folder, folder.parent) if folder.name == "match" else (folder,):
-        versions = directory / MATCH_VERSIONS_FILE
-        if versions.is_file():
-            recording["controller_versions"] = json.loads(versions.read_text())
-            break
+    versions = archived_versions(folder)
+    if versions:
+        recording["controller_versions"] = versions
     return recording
 
 
+def archived_versions(folder):
+    path = version_path(folder)
+    if path:
+        return json.loads(path.read_text())
+    spec = folder.parent.parent / "spec.json"
+    if folder.name == "match" and folder.parent.name == "run" and spec.is_file():
+        return json.loads(spec.read_text()).get("controller_versions")
+    return None
+
+
 def recorded_versions(folder, active=None, *, catalog):
-    for directory in (folder, folder.parent):
-        path = directory / MATCH_VERSIONS_FILE
-        if path.is_file():
-            return json.loads(path.read_text())
+    versions = archived_versions(folder)
+    if versions:
+        return versions
     if active:
         return active.controller_versions
     config = folder / "config.json"
@@ -287,6 +272,9 @@ class SessionRequest(ViewerRequest):
         if url.path == "/":
             self.respond(self.html, "text/html; charset=utf-8")
             return
+        if url.path == "/matches":
+            self.json_response({"matches": library(self.sessions.root)})
+            return
         parts = url.path.split("/")
         if len(parts) == 4 and parts[1] in ("controller-replays", "matches") and parts[3] == "timeline":
             record = self.sessions.timelines.read(trial_source(url.path.removesuffix("timeline"), url.query))
@@ -365,6 +353,11 @@ class SessionRequest(ViewerRequest):
         frozen = timelines.directory(url.path) / "parent.json"
         if archive_ready(folder):
             parent = build_data(folder, include_forecast=not on_branch)
+            if url.path.startswith("/matches/") and not on_branch:
+                info = match_info(folder.parent)
+                if info:
+                    metadata.setdefault("session", {"mode": info["mode"], "team": info["team"]})
+                    metadata["recording"] = info
         elif frozen.is_file() and (not live_session or live_session.process.poll() is not None):
             parent = json.loads(frozen.read_text())
         elif live_session and record:
@@ -495,7 +488,8 @@ class SessionRequest(ViewerRequest):
         session = None
         decision_change = url.path == "/decision-changes"
         run_trial = url.path.endswith("/timeline")
-        if self.path != "/matches" and not decision_change and not run_trial:
+        progress = re.fullmatch(r"/matches/([a-f0-9]{12})/review", self.path)
+        if self.path != "/matches" and not decision_change and not run_trial and not progress:
             parts = self.path.split("/")
             if len(parts) == 4 and parts[1] == "matches" and parts[3] == "limits":
                 session = self.sessions.sessions.get(parts[2])
@@ -515,6 +509,9 @@ class SessionRequest(ViewerRequest):
             if not 0 < length <= maximum:
                 raise ValueError("The request is empty or exceeds the local upload size limit.")
             request = json.loads(self.rfile.read(length))
+            if progress:
+                self.json_response(save_review(self.sessions.root / progress[1], request))
+                return
             if decision_change:
                 validate_request(request)
                 clip_source = request["evidence"]["source"]

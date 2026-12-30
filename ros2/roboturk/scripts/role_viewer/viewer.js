@@ -216,11 +216,45 @@ function goTo(index) {
   render();
 }
 
-function seek(index) {
+// The original game has one review position. Watching a trial, following a live
+// match or just opening a link should never overwrite the coach's place.
+let reviewTimer;
+let pendingReview;
+let reviewWrite = Promise.resolve();
+function rememberPosition() {
+  if (!match.recording && !(match.setup_url && livePage && finished && !match.active_timeline)) return;
+  if (!keys[selected] || !frames[frameIndex]) return;
+  pendingReview = { frame: frameIndex, robot: robotName(selected) };
+  clearTimeout(reviewTimer);
+  reviewTimer = setTimeout(flushReview, 300);
+}
+
+function flushReview() {
+  if (!pendingReview) return reviewWrite;
+  const body = JSON.stringify(pendingReview);
+  pendingReview = null;
+  reviewWrite = reviewWrite.then(async () => {
+    try {
+      const response = await fetch("review", {
+        method: "POST", headers: { "Content-Type": "application/json" }, body, keepalive: true,
+      });
+      byId("review-error").hidden = response.ok;
+    } catch {
+      byId("review-error").hidden = false;
+    }
+  });
+  return reviewWrite;
+}
+
+window.addEventListener("pagehide", flushReview);
+
+function seek(index, robot) {
+  if (Number.isInteger(robot) && keys[robot]) selected = robot;
   requestedFrame = null;
   following = false;
   pause();
   goTo(index);
+  rememberPosition();
 }
 
 function updateClipRange() {
@@ -823,6 +857,7 @@ function showCoachingDraft() {
 function choose(robot) {
   selected = robot;
   render();
+  if (!playing) rememberPosition();
 }
 
 function rosterMotion(robot) {
@@ -1615,7 +1650,7 @@ function animate(now) {
 
 playButton.addEventListener("click", () => {
   if (!frames.length) return;
-  if (playing) { pause(); return; }
+  if (playing) { pause(); rememberPosition(); return; }
   if (frameIndex >= frames.length - 1) {
     const start = match.active_timeline ? match.decision_timeline.fork_tick : 0;
     goTo(start < frames.length - 1 ? start : 0);
@@ -1865,11 +1900,21 @@ if (match.session) {
   if (ownTeam) {
     badge.classList.add(ownTeam);
     badge.textContent = `Game · Your team is ${teams[ownTeam].label}`;
+  } else if (match.session.mode === "game") {
+    badge.textContent = "Game";
   } else {
     badge.textContent = "Practice";
   }
 }
 if (match.setup_url) {
+  const library = byId("library-link");
+  library.hidden = false;
+  library.addEventListener("click", async event => {
+    if (event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
+    event.preventDefault();
+    await flushReview();
+    location.assign(library.href);
+  });
   const link = byId("setup-link");
   link.href = match.setup_url;
   link.hidden = false;
@@ -1880,6 +1925,10 @@ if (match.controller_versions || match.decision_timeline) {
     const { name, version } = releases[color] ?? {};
     return name && [label, `${name} · v${version}`];
   }).filter(Boolean);
+  if (match.recording) {
+    const stamp = new Date(match.recording.created_at).toLocaleString();
+    rows.unshift(["Played", match.recording.estimated ? `${stamp} (estimated)` : stamp]);
+  }
   if (build) {
     const checkout = build.working_copy_sha256 ? ` · local ${build.working_copy_sha256.slice(0, 8)}` : "";
     rows.push(["Build", `${build.number} · ${build.commit.slice(0, 8)}${checkout}`]);

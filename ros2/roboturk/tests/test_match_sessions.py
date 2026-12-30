@@ -1,8 +1,11 @@
 import importlib
+from datetime import datetime
+import gzip
 import json
 from pathlib import Path
 from unittest.mock import Mock
 
+import numpy as np
 import pytest
 
 from roboturk.match_limits import GAME_LIMITS
@@ -29,6 +32,9 @@ def test_match_launch_uses_selected_timing_and_preserves_preset_defaults(
     monkeypatch.setattr(sessions.subprocess, "Popen", Mock(return_value=process))
 
     game = manager.start(dict(mode="game", team="blue", half_seconds=60, periods=2))
+    launch = json.loads((game.directory / "match.json").read_text())
+    assert datetime.fromisoformat(launch["created_at"]).tzinfo is not None
+    assert (launch["mode"], launch["team"]) == ("game", "blue")
     game_spec = json.loads((game.directory / "spec.json").read_text())
     assert (game_spec["half_seconds"], game_spec["periods"]) == (60, 2)
     assert game.limit_path is None
@@ -91,3 +97,75 @@ def test_match_launch_uses_selected_timing_and_preserves_preset_defaults(
 def test_game_rejects_invalid_timing_and_motion_overrides(sessions, invalid):
     with pytest.raises(ValueError):
         sessions.session_options(dict(mode="game", team="blue") | invalid)
+
+
+def _recorded_match(directory, *, stamp=None, complete=True):
+    archive = directory / "run/match"
+    archive.mkdir(parents=True)
+    teams = {
+        side: dict(id=f"team-wide@{v}", name="Hoca Team", version=v)
+        for side, v in (("blue", "1.2.0"), ("yellow", "1.0.0"))
+    }
+    spec = dict(mode="league_match", half_seconds=30, controller_versions=dict(teams=teams))
+    (directory / "spec.json").write_text(json.dumps(spec))
+    if stamp is not None:
+        (directory / "match.json").write_text(json.dumps(
+            dict(created_at=stamp, mode="game", team="yellow")
+        ))
+    frames = [
+        dict(clock=0, stage="FIRST_HALF", score=[0, 0]),
+        dict(clock=0.04, stage="POST_GAME" if complete else "SECOND_HALF", score=[2, 0]),
+    ]
+    log = dict(dt=0.04, frames=frames, keys=[["blue", 2], ["yellow", 3]])
+    with gzip.open(archive / "roles.json.gz", "wt") as stream:
+        json.dump(log, stream)
+    np.savez(archive / "positions.npz", states=np.zeros((2, 10)))
+    return archive
+
+
+def test_saved_matches_restore_progress_without_rewriting_original(sessions, tmp_path):
+    store = importlib.import_module("match_library")
+    first = tmp_path / "81548effb199"
+    second = tmp_path / "9cda44b067a3"
+    archive = _recorded_match(first, stamp="2026-12-09T03:50:16+00:00")
+    _recorded_match(second, stamp="2026-12-11T01:50:16+00:00")
+    # A replay export and a new review must leave play order and all source files intact.
+    (archive.parent / "viewer.html").touch()
+    before = {p: p.read_bytes() for p in first.rglob("*") if p.is_file()}
+    store.save_review(first, {"frame": 1, "robot": "B2", "seconds": 900})
+    store._summary.cache_clear()
+    recent, older = store.library(tmp_path)
+    assert recent["id"] == second.name and recent["review"] is None
+    assert older["review"] == dict(frame=1, robot="B2", seconds=0.04)
+    assert older["team"] == "yellow" and older["score"] == [2, 0]
+    assert older["created_at"] == "2026-12-09T03:50:16+00:00"
+    assert older["teams"]["blue"]["version"] == "1.2.0"
+    assert older["teams"]["yellow"]["version"] == "1.0.0"
+    assert not older["estimated"]
+    for frame, robot in [(-1, "B2"), (2, "B2"), (True, "B2"), (1, "B9")]:
+        with pytest.raises(ValueError):
+            store.save_review(first, {"frame": frame, "robot": robot})
+    assert store.library(tmp_path)[1] == older
+    store.save_review(first, {"frame": 0, "robot": "Y3"})
+    assert store.library(tmp_path)[1]["review"]["robot"] == "Y3"
+    assert all(p.read_bytes() == contents for p, contents in before.items())
+
+
+def test_library_separates_full_legacy_sessions_from_clips_and_damaged_runs(sessions, tmp_path):
+    store = importlib.import_module("match_library")
+    replay = tmp_path / "81548effb199"
+    archive = _recorded_match(replay)
+    (replay / "review.json").write_text("incomplete")
+    _recorded_match(tmp_path / "111111111111", complete=False)
+    _recorded_match(tmp_path / "222222222222")
+    (tmp_path / "222222222222/spec.json").unlink()
+    _recorded_match(tmp_path / "decision-timelines/333333333333")
+    bad = _recorded_match(tmp_path / "444444444444")
+    np.savez(bad / "positions.npz", states=np.zeros((1, 10)))
+    corrupt = _recorded_match(tmp_path / "555555555555")
+    (corrupt / "roles.json.gz").write_bytes(b"incomplete")
+    assert store.library(tmp_path / "empty") == []
+    row, = store.library(tmp_path)
+    assert row["estimated"] and row["review"] is None and row["id"] == replay.name
+    (archive / "positions.npz").unlink()
+    assert store.library(tmp_path) == []

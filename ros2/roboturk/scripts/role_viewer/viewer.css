@@ -403,8 +403,31 @@ button.primary:hover { background: #c1eed3; }
 .practice-guide { grid-column: 1 / -1; margin: 0; color: var(--muted); font-size: 13px; }
 .practice-guide strong { color: var(--text); }
 .setup-preview { margin: 2px 0 8px; color: var(--muted); min-height: 2.6em; font-size: 13px; }
-.start-row { display: flex; align-items: center; gap: 10px; }
+.start-row { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; }
+.start-row small, #library-status, .recording-date { font-size: 12px; color: var(--muted); }
 .setup a { color: var(--mint); }
+#switch-view { margin-inline-start: auto; padding: 8px 10px; }
+#setup-title { white-space: nowrap; }
+.setup .top-limits { flex-basis: 375px; }
+#match-search { width: 100%; font: inherit; font-size: 14px; padding: 10px 12px; border-radius: 8px; color: var(--text); background: var(--panel); border: 1px solid var(--line); }
+#library-status { margin: 10px 0 15px; }
+#match-list { display: grid; gap: 10px; }
+#match-list article { display: grid; grid-template-columns: 1fr 1.3fr minmax(150px, .8fr); align-items: center; gap: 18px; border: 1px solid var(--line); background: var(--panel); padding: 16px; border-radius: var(--round); font-variant-numeric: tabular-nums; }
+.recording-date, .recording-teams, .replay-links { display: grid; gap: 6px; }
+.recording-date time { color: var(--text); font-size: 13px; font-weight: 650; }
+.recording-teams > div { display: grid; align-items: center; grid-template-columns: 46px 1fr auto; gap: 4px; font-size: 13px; }
+.recording-teams b, .recording-teams strong { color: var(--team); }
+.recording-teams span { color: var(--text); }
+#review-error { color: #ffb7a0; font-size: 13px; margin-bottom: 10px; }
+.recording-teams strong { font-size: 16px; }
+.replay-links { justify-items: end; }
+.replay-links .setup-link:first-child { color: #14251f; font-weight: 650; padding: 8px 10px; background: var(--mint); }
+.replay-links .setup-link:hover { text-decoration: underline; }
+@media (max-width: 715px) {
+  #match-list article { grid-template-columns: 1fr; gap: 12px; }
+  .replay-links { display: flex; flex-wrap: wrap; align-items: center; }
+  .setup .top-limits { order: 1; flex-basis: 100%; max-width: none; margin: 0; }
+}
 #setup-error:empty { display: none; }
 #setup-error { color: #ffb7a0; font-size: 13px; }
 .version-history { margin-top: 18px; padding: 12px; border: 1px solid var(--line); border-radius: var(--round); background: var(--panel); font-size: 13px; }

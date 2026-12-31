@@ -169,6 +169,10 @@ const review = createMatchReview({
 const timelineControls = createTimelineControls(
   match, () => frameIndex, () => keys[selected] && robotName(selected), replayTime,
 );
+const mind = createMindView({
+  frames, keys, events, robotName, robotTask, roleName, roleColors, explain, refereeState, commandName,
+  teamMode, replayTime, choose, seek, render, open: replayQuery.get("mind") === "1" || match.intro?.mind === true,
+});
 
 function robotName(index) {
   const [team, number] = keys[index];
@@ -205,6 +209,15 @@ function commandName(command) {
     return `${teams[match[2].toLowerCase()].label} ${action[match[1]]}`;
   }
   return command.toLowerCase().replaceAll("_", " ");
+}
+
+function refereeState(frame) {
+  if (frame.mode === "halt") return "Halt";
+  if (frame.mode === "running" && !frame.restricted_to) return "In play";
+  if (frame.command === "NORMAL_START" && teams[frame.restricted_to]) {
+    return teams[frame.restricted_to].label + " kickoff";
+  }
+  return frame.command ? commandName(frame.command) : frame.mode === "stop" ? "Stop" : "—";
 }
 
 function addLimitSample(frame) {
@@ -1166,7 +1179,7 @@ function robotTask(frame, robot) {
 }
 
 function updateLineup(frame) {
-  const highlighted = review.highlightedRobots();
+  const highlighted = mind.isOpen() ? [] : review.highlightedRobots();
   for (const [index, team] of Object.keys(teams).entries()) {
     const { mode, play, step, reason, side, overlay } = teamPlans[team];
     const roster = keys.flatMap(([color], robot) => color === team ? [robot] : []);
@@ -1318,6 +1331,7 @@ function render() {
   previousButton.disabled = nextButton.disabled = !frame;
   if (!frame) {
     review.update(frameIndex, false, sourceHeader);
+    mind.update(frameIndex, selected);
     drawField();
     return;
   }
@@ -1325,15 +1339,17 @@ function render() {
   byId("yellow-score").textContent = frame.score[1];
   byId("clock").textContent = frame.left === null ? "—" : clockText(frame.left);
   byId("period").textContent = frame.stage || "Practice";
-  byId("referee").textContent = commandName(frame.command);
-  const receiver = frame.roles.indexOf("Receiver");
-  byId("owner").textContent = receiver >= 0 ? `Pass to ${robotName(receiver)}`
-    : frame.owner === null ? "Loose ball" : robotName(frame.owner);
+  byId("referee").textContent = refereeState(frame);
+  byId("referee").title = commandName(frame.command);
   byId("replay-time").textContent = `${replayTime(frame.t)} / ${replayTime(frames.at(-1).t)}`;
   scrub.max = frames.length - 1;
   scrub.value = frameIndex;
   scrub.setAttribute("aria-valuetext", `${replayTime(frame.t)} elapsed`);
   review.update(frameIndex, !livePage || (!following || finished) && !matchFailed, sourceHeader);
+  const pass = review.passAt(frameIndex);
+  const ball = ballReadout(frame, keys, pass, robotName);
+  byId("owner").textContent = ball.label;
+  mind.update(frameIndex, selected, pass, ball);
   requestChangeButton.disabled = false;
   byId("branch-current").disabled = false;
   if (openCoaching && (!livePage || requestedFrame === null)) {
@@ -1524,7 +1540,7 @@ function drawField() {
   if (!canvasWidth || !canvasHeight) return;
   const k = scale();
   const points = positions[frameIndex];
-  const highlighted = review.highlightedRobots();
+  const highlighted = mind.isOpen() ? [] : review.highlightedRobots();
   const label = highlighted.length ? `${pitchLabel} Linked event highlights ${highlighted.map(robotName).join(" and ")}.` : pitchLabel;
   if (canvas.getAttribute("aria-label") !== label) canvas.setAttribute("aria-label", label);
   ctx.fillStyle = "#16382e";
@@ -1568,14 +1584,22 @@ function drawField() {
   if (!frame) return;
   drawOverlays(frame, points, kick);
   drawForecast();
+  const pass = mind.isOpen() && review.passAt(frameIndex);
+  const split = teammateTakeover(frame, pass, keys) && keys[pass.actor][0] === keys[selected]?.[0];
   keys.forEach(([team], robot) => {
     const linked = highlighted.includes(robot);
-    if (!linked && !isVisible(robot)) return;
+    if (!linked && !isVisible(robot) && !(mind.isOpen() && robot === selected)) return;
     const offset = 2 + 3 * robot;
     const [x, y] = project(points[offset], points[offset + 1]);
     const yaw = points[offset + 2];
     const style = teams[team];
     const radius = Math.max(7, Math.min(13, .15 * k));
+    if (split && (robot === frame.owner || robot === pass.receiver)) {
+      ctx.save();
+      if (robot === pass.receiver) ctx.setLineDash([3, 3]);
+      traceCircle(x, y, radius + 9, null, "#ffcb95", 1.8);
+      ctx.restore();
+    }
     if (linked) {
       traceCircle(x, y, radius + 8, null, `${style.pale}69`, 1.5);
       traceCircle(x, y, radius + 4.5, null, style.pale, 2.5);
@@ -1668,6 +1692,8 @@ const playbackRates = Array.from({ length: 8 }, (_, index) => {
   const id = (index + 1) / 4;
   return { id, label: `${id}×` };
 });
+const requestedRate = Number(replayQuery.get("rate") ?? match.intro?.rate);
+if (playbackRates.some(({ id }) => id === requestedRate)) playbackRate = requestedRate;
 const rateMenu = createChoiceMenu(byId("playback-rate"), (rate) => {
   if (playing) {
     const now = performance.now();

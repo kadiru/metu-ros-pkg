@@ -185,6 +185,7 @@ def page(match, template="index", script="viewer"):
     html = html.replace("/* VIEWER_STYLES */", (TEMPLATES / "viewer.css").read_text())
     html = html.replace("/* LIMIT_CONTROLS */", (TEMPLATES / "limits.js").read_text())
     html = html.replace("/* MATCH_REVIEW */", (TEMPLATES / "review.js").read_text())
+    html = html.replace("/* MIND_VIEW */", (TEMPLATES / "mind.js").read_text())
     html = html.replace("/* TIMELINE_CONTROLS */", (TEMPLATES / "timeline.js").read_text())
     html = html.replace("/* VIEWER_SCRIPT */", (TEMPLATES / f"{script}.js").read_text())
     return html.replace("<!-- MATCH_DATA -->", data)

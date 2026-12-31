@@ -54,6 +54,16 @@ Open the **ⓘ** beside **Field** to see the overlay legend. The latest recorded
 
 In a saved match, turn on **1 s forecast** to compare the selected robot's recorded path, the straight-line forecast, and the learned forecast. **Blue view** and **Yellow view** show the effect of knowing that team's plans. Older exports can show the original Kalman comparison. The readout gives the endpoint errors. After a live match finishes, **Review forecasts** reopens it as a saved match. [Clean Webots benchmark and example](../../docs/TEAM_FORECAST.md)
 
+### Follow the decision graph
+
+Select **Hoca’s mind** beside **Match events** during live play or replay. The graph follows the field clock. Pick Blue or Yellow, then a robot in the graph or on the field. The team plan branches into five assignments. The selected row leads to that robot's travel, turn, dribbler duty and kick commands. Open **Decision details** for available pass evaluations, the assignment rule, role target and measured speed.
+
+Mint lines mark differences from about half a second earlier. Gray italics mean Hoca used a role's usual task because the recording has no specific behavior. A dash means a reading is unavailable. Amber rings flag a teammate takeover while the old receiver is still assigned. The solid ring follows the confirmed holder and the dashed ring identifies the intended receiver.
+
+Use the arrows inside the graph to step through one robot’s role and behavior changes, including single-frame kicks. The arrows under the field still use the match markers. For example, append `?mind=1&robot=B2&frame=1166&rate=0.25` to a recording URL to start paused on that frame at quarter speed.
+
+The diagram groups telemetry by level. The play and step come from the controller’s [play description](../../src/roboturk_core/roboturk/five_strategy.py). The graph shows active assignments and available evidence. It cannot recover unlogged decisions, policy internals or individual wheel signals.
+
 ### Find and coach a match moment
 
 **Match events** summarizes each moment on one row, newest first, up to the current playhead. Click a row to pause there and expand its recorded decisions, role changes, or kick details. Click it again to collapse it. **Find a moment** searches the entire recorded portion of the match for a robot, play, event, or time. Use **Markers** to filter by team or show possession, team decisions, robot role assignments, recorded match events, and coaching notes. Choose a time from the dropdown or use **‹** and **›** under the field to jump between matching markers. **Go live** catches up. Possession markers follow confirmed control across touches and passes. A pass in flight keeps its own launch marker.

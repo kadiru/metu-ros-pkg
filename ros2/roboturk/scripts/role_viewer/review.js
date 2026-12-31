@@ -24,6 +24,7 @@ function teammateTakeover(frame, pass, keys) {
 function createReviewIndex(frames, keys, events, robotName, roleName) {
   const markers = [];
   const deflections = new Map();
+  const activePasses = new Map();
   const sideNames = { blue: "Blue", yellow: "Yellow" };
   const add = (tick, kind, label, teams, details = {}) => markers.push({ tick, kind, label, teams, ...details });
   let lastOwner = null;
@@ -52,6 +53,7 @@ function createReviewIndex(frames, keys, events, robotName, roleName) {
       }
       if (inPlay) {
         const owner = keys[frame.owner] ? frame.owner : null;
+        if (pendingPass) activePasses.set(tick, pendingPass);
         const takeover = teammateTakeover(frame, pendingPass, keys);
         const state = !takeover && frame.roles.includes("Receiver") ? "pass" : owner === null ? "loose" : "owned";
         if (state === "owned" && (owner !== lastOwner || ballState !== "owned")) {
@@ -115,7 +117,7 @@ function createReviewIndex(frames, keys, events, robotName, roleName) {
       }
     }
   }
-  return { markers, deflections, update };
+  return { markers, deflections, update, passAt: tick => activePasses.get(tick) };
 }
 
 function linkedPassSteps(marker, frames, keys, events, robotName, roleName) {
@@ -592,7 +594,7 @@ function createMatchReview({
     shownCount = count;
     eventList.querySelector(".event-entry[aria-current]")?.removeAttribute("aria-current");
     eventList.querySelector(`.event-entry[data-tick="${tick}"]`)?.setAttribute("aria-current", "true");
-    eventPosition.textContent = frames[tick] ? `At ${timeText(frames[tick].t)}` : "";
+    eventPosition.textContent = frames[tick] ? timeText(frames[tick].t, 2) : "";
     eventEmpty.hidden = count > 0;
     eventEmpty.textContent = !frames.length ? "Waiting for the first match event."
       : !ticks.length ? "No matching moments." : "No matching moments at or before this time.";
@@ -750,6 +752,7 @@ function createMatchReview({
   el("review-export").addEventListener("click", () => exportMoment(false));
 
   return {
+    passAt: index.passAt,
     requestChange: (team, base) => exportMoment(true, team, tick, base),
     update(frame, canCoach, source) {
       tick = frame;

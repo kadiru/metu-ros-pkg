@@ -302,12 +302,15 @@
         </template>
       </div>
 
-      <aside class="event-panel" aria-labelledby="events-title">
+      <aside class="event-panel" aria-label="Match review">
         <div class="section-heading">
-          <h2 id="events-title">Match events</h2>
+          <div class="review-switch" role="group" aria-label="Review view">
+            <button id="events-title" type="button" aria-pressed="true" aria-controls="event-scroll review-tools">Match events</button>
+            <button id="mind-toggle" type="button" aria-pressed="false" aria-controls="mind">Hoca’s mind</button>
+          </div>
           <span id="event-position" class="label"></span>
         </div>
-        <div class="review-panel">
+        <div class="review-panel" id="review-tools">
           <div class="review-controls">
             <input id="review-search" type="search" aria-label="Search events" placeholder="Search events">
             <button id="review-filter-toggle" class="toolbar-button" type="button" aria-expanded="false" aria-controls="review-filters">Filters</button>
@@ -332,12 +335,59 @@
           <ol id="event-track" class="event-track" reversed></ol>
           <p id="event-empty" class="event-empty">Waiting for the first match event.</p>
         </div>
+        <section id="mind" aria-label="Hoca’s decision graph" hidden>
+          <p id="mind-wait">Waiting for the first recorded frame.</p>
+          <div id="mind-graph" hidden>
+            <div class="mind-team">
+              <div class="review-switch" role="group" aria-label="Follow team">
+                <button type="button" id="mind-blue" class="blue">Blue</button>
+                <button type="button" id="mind-yellow" class="yellow">Yellow</button>
+              </div>
+              <span id="mind-controller"></span>
+            </div>
+            <div class="mind-inputs">
+              <div><span>Referee</span><strong id="mind-referee"></strong></div>
+              <div><span>Ball</span><strong id="mind-ball"></strong></div>
+            </div>
+            <div class="mind-join" aria-hidden="true"></div>
+            <div class="mind-plan">
+              <div><span>Mode</span><strong id="mind-mode"></strong></div>
+              <div><span>Play</span><strong id="mind-play"></strong></div>
+              <div><span>Current step</span><strong id="mind-step"></strong></div>
+            </div>
+            <div class="mind-branches">
+              <div id="mind-feedback"></div>
+              <div class="mind-columns"><span>ID</span><span>Role</span><span>Behavior</span></div>
+              <div id="mind-players" role="group" aria-label="Follow robot"></div>
+              <p class="mind-hint">Gray italics show a role’s usual task.</p>
+            </div>
+            <div class="mind-output">
+              <div class="mind-command"><strong id="mind-robot"></strong><span id="mind-route"></span></div>
+              <div class="mind-meters">
+                <div><span>Travel</span><strong id="mind-travel"></strong></div>
+                <div><span>Turn</span><strong id="mind-turn"></strong></div>
+                <div><span>Dribbler</span><strong id="mind-dribbler"></strong></div>
+                <div><span id="mind-kicker">Kick</span><strong id="mind-kick"></strong></div>
+              </div>
+            </div>
+            <div class="mind-change">
+              <button type="button" id="mind-prev" aria-label="Previous role or behavior change">‹</button>
+              <div><span id="mind-since"></span><strong id="mind-change-label"></strong></div>
+              <button type="button" id="mind-next" aria-label="Next role or behavior change">›</button>
+            </div>
+            <details class="mind-evidence">
+              <summary>Decision details</summary>
+              <dl id="mind-reasons"></dl>
+            </details>
+          </div>
+        </section>
       </aside>
     </div>
   </main>
   <script id="match-data" type="application/json"><!-- MATCH_DATA --></script>
   <script>/* LIMIT_CONTROLS */</script>
   <script>/* MATCH_REVIEW */</script>
+  <script>/* MIND_VIEW */</script>
   <script>/* TIMELINE_CONTROLS */</script>
   <script>/* VIEWER_SCRIPT */</script>
 </body>
